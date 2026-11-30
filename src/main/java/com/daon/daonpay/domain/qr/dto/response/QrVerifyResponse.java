@@ -10,11 +10,13 @@ public record QrVerifyResponse(
         boolean approved,
         VerifyResult result,
         String message,
+        long purchaseAmount,
+        Long remainingBalance,
         Instant verifiedAt
 ) {
     public static QrVerifyResponse from(QrVerification v) {
         VerifyResult result = v.getResult();
         return new QrVerifyResponse(v.getRequestId(), v.getId(), result.isApproved(),
-                result, result.getMessage(), v.getVerifiedAt());
+                result, result.getMessage(), v.getPurchaseAmount(), v.getRemainingBalance(), v.getVerifiedAt());
     }
 }

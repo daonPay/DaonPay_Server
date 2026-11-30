@@ -42,4 +42,20 @@ public class SupportFundService {
                 .orElseThrow(() -> new CustomException(ErrorCode.SUPPORT_FUND_NOT_FOUND));
         return SupportFundResponse.from(fund);
     }
+
+    /**
+     * QR 결제 트랜잭션에 참여해 잔액을 비관적 잠금으로 차감한다.
+     * 지갑이 없거나 잔액이 모자라면 false를 반환하며 상태를 바꾸지 않는다.
+     */
+    @Transactional
+    public Long deductForPurchase(Long userId, long amount) {
+        if (amount <= 0) {
+            throw new CustomException(ErrorCode.INVALID_SUPPORT_FUND_AMOUNT);
+        }
+        SupportFund fund = supportFundRepository.findByUserIdForUpdate(userId).orElse(null);
+        if (fund == null || !fund.deduct(amount)) {
+            return null;
+        }
+        return fund.getBalance();
+    }
 }
