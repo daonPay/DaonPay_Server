@@ -12,7 +12,8 @@ public enum VerifyResult {
     QR_EXPIRED("만료된 QR입니다"),
     QR_ALREADY_USED("이미 사용된 QR입니다"),
     QR_REVOKED("무효화된 QR입니다"),
-    PLACE_UNAVAILABLE("현재 결제할 수 없는 사용처입니다");
+    PLACE_UNAVAILABLE("현재 결제할 수 없는 사용처입니다"),
+    INSUFFICIENT_BALANCE("재난지원금 잔액이 부족합니다");
 
     private final String message;
 

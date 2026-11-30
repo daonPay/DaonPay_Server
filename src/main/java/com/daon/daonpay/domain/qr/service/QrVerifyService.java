@@ -29,7 +29,8 @@ public class QrVerifyService {
 
     // 트랜잭션은 processor 안에서만 열림 (단말기 인증 → 판정 → 기록이 한 트랜잭션)
     public QrVerifyResponse verify(String terminalCode, String terminalSecret, QrVerifyRequest request) {
-        QrVerifyRequest normalized = new QrVerifyRequest(normalizeRequestId(request.requestId()), request.qrToken());
+        QrVerifyRequest normalized = new QrVerifyRequest(
+                normalizeRequestId(request.requestId()), request.qrToken(), request.purchaseAmount());
         QrVerification verification;
         try {
             verification = processor.process(terminalCode, terminalSecret, normalized);
@@ -60,7 +61,8 @@ public class QrVerifyService {
         QrVerification existing = verificationRepository
                 .findByTerminalIdAndRequestId(terminal.getId(), request.requestId())
                 .orElseThrow(() -> cause);
-        if (!existing.isSameQr(TokenHasher.sha256Hex(request.qrToken().trim()))) {
+        if (!existing.isSameQr(TokenHasher.sha256Hex(request.qrToken().trim()))
+                || !existing.isSamePurchaseAmount(request.purchaseAmount())) {
             throw new CustomException(ErrorCode.IDEMPOTENCY_KEY_CONFLICT);
         }
         return existing;

@@ -11,6 +11,7 @@ import com.daon.daonpay.domain.qr.entity.VerifyResult;
 import com.daon.daonpay.domain.terminal.dto.request.TerminalRegisterRequest;
 import com.daon.daonpay.domain.terminal.repository.TerminalRepository;
 import com.daon.daonpay.domain.terminal.service.TerminalService;
+import com.daon.daonpay.domain.supportfund.service.SupportFundService;
 import com.daon.daonpay.domain.user.entity.Role;
 import com.daon.daonpay.domain.user.entity.User;
 import com.daon.daonpay.domain.user.repository.UserRepository;
@@ -41,6 +42,7 @@ class QrMySqlIntegrationTest {
     @Autowired private PlaceRepository placeRepository;
     @Autowired private PlaceService placeService;
     @Autowired private UserRepository userRepository;
+    @Autowired private SupportFundService supportFundService;
     @Autowired private PlatformTransactionManager transactionManager;
 
     @Test
@@ -49,6 +51,7 @@ class QrMySqlIntegrationTest {
         var terminal = terminalService.register(new TerminalRegisterRequest("QR test", place.getId()));
         var user = userRepository.save(User.builder().email(UUID.randomUUID() + "@example.test")
                 .name("QR test").password("unused").role(Role.GENERAL).build());
+        supportFundService.grant(user.getId(), 100_000);
         var qr = issueService.issue(user.getId());
         var start = new CountDownLatch(1);
         var pool = Executors.newFixedThreadPool(2);
@@ -56,12 +59,12 @@ class QrMySqlIntegrationTest {
             var first = pool.submit(() -> {
                 start.await();
                 return verifyService.verify(terminal.terminalCode(), terminal.secret(),
-                        new QrVerifyRequest("first", qr.qrToken())).result();
+                        new QrVerifyRequest("first", qr.qrToken(), 10_000)).result();
             });
             var second = pool.submit(() -> {
                 start.await();
                 return verifyService.verify(terminal.terminalCode(), terminal.secret(),
-                        new QrVerifyRequest("second", qr.qrToken())).result();
+                        new QrVerifyRequest("second", qr.qrToken(), 10_000)).result();
             });
             start.countDown();
             assertThat(java.util.List.of(first.get(10, TimeUnit.SECONDS), second.get(10, TimeUnit.SECONDS)))
@@ -77,6 +80,7 @@ class QrMySqlIntegrationTest {
         var terminal = terminalService.register(new TerminalRegisterRequest("QR test", place.getId()));
         var user = userRepository.save(User.builder().email(UUID.randomUUID() + "@example.test")
                 .name("QR test").password("unused").role(Role.GENERAL).build());
+        supportFundService.grant(user.getId(), 100_000);
         var qr = issueService.issue(user.getId());
         var start = new CountDownLatch(1);
         var pool = Executors.newFixedThreadPool(2);
@@ -84,12 +88,12 @@ class QrMySqlIntegrationTest {
             var first = pool.submit(() -> {
                 start.await();
                 return verifyService.verify(terminal.terminalCode(), terminal.secret(),
-                        new QrVerifyRequest("Retry-ID", qr.qrToken()));
+                        new QrVerifyRequest("Retry-ID", qr.qrToken(), 10_000));
             });
             var second = pool.submit(() -> {
                 start.await();
                 return verifyService.verify(terminal.terminalCode(), terminal.secret(),
-                        new QrVerifyRequest("retry-id", qr.qrToken()));
+                        new QrVerifyRequest("retry-id", qr.qrToken(), 10_000));
             });
             start.countDown();
             var result = first.get(10, TimeUnit.SECONDS);
@@ -104,11 +108,11 @@ class QrMySqlIntegrationTest {
 
         var differentQr = issueService.issue(user.getId());
         assertThatThrownBy(() -> verifyService.verify(terminal.terminalCode(), terminal.secret(),
-                new QrVerifyRequest("RETRY-ID", differentQr.qrToken())))
+                new QrVerifyRequest("RETRY-ID", differentQr.qrToken(), 10_000)))
                 .isInstanceOfSatisfying(CustomException.class,
                         error -> assertThat(error.getErrorCode()).isEqualTo(ErrorCode.IDEMPOTENCY_KEY_CONFLICT));
         assertThat(verifyService.verify(terminal.terminalCode(), terminal.secret(),
-                new QrVerifyRequest("another-request", differentQr.qrToken())).result())
+                new QrVerifyRequest("another-request", differentQr.qrToken(), 10_000)).result())
                 .isEqualTo(VerifyResult.APPROVED);
     }
 
@@ -118,13 +122,14 @@ class QrMySqlIntegrationTest {
         var terminal = terminalService.register(new TerminalRegisterRequest("QR test", place.getId()));
         var user = userRepository.save(User.builder().email(UUID.randomUUID() + "@example.test")
                 .name("QR test").password("unused").role(Role.GENERAL).build());
+        supportFundService.grant(user.getId(), 100_000);
         var qr = issueService.issue(user.getId());
         placeService.updateStatus(place.getId(), new PlaceStatusUpdateRequest(PlaceStatus.CLOSED));
         assertThat(verifyService.verify(terminal.terminalCode(), terminal.secret(),
-                new QrVerifyRequest("closed", qr.qrToken())).result()).isEqualTo(VerifyResult.PLACE_UNAVAILABLE);
+                new QrVerifyRequest("closed", qr.qrToken(), 10_000)).result()).isEqualTo(VerifyResult.PLACE_UNAVAILABLE);
         placeService.updateStatus(place.getId(), new PlaceStatusUpdateRequest(PlaceStatus.OPEN));
         assertThat(verifyService.verify(terminal.terminalCode(), terminal.secret(),
-                new QrVerifyRequest("open", qr.qrToken())).result()).isEqualTo(VerifyResult.APPROVED);
+                new QrVerifyRequest("open", qr.qrToken(), 10_000)).result()).isEqualTo(VerifyResult.APPROVED);
 
         var latest = Instant.now().plusSeconds(60).truncatedTo(java.time.temporal.ChronoUnit.SECONDS);
         new TransactionTemplate(transactionManager).executeWithoutResult(transaction -> {

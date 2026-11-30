@@ -9,6 +9,7 @@ import com.daon.daonpay.domain.qr.repository.QrCodeRepository;
 import com.daon.daonpay.domain.qr.repository.QrVerificationRepository;
 import com.daon.daonpay.domain.terminal.entity.Terminal;
 import com.daon.daonpay.domain.terminal.service.TerminalService;
+import com.daon.daonpay.domain.supportfund.service.SupportFundService;
 import com.daon.daonpay.global.util.TokenHasher;
 import java.time.Clock;
 import java.time.Instant;
@@ -29,8 +30,9 @@ class QrVerificationTimingTest {
         var codes = mock(QrCodeRepository.class);
         var verifications = mock(QrVerificationRepository.class);
         var places = mock(PlaceAvailabilityChecker.class);
+        var supportFunds = mock(SupportFundService.class);
         var clock = mock(Clock.class);
-        var processor = new QrVerifyProcessor(terminals, codes, verifications, places, clock);
+        var processor = new QrVerifyProcessor(terminals, codes, verifications, places, supportFunds, clock);
         var expires = Instant.parse("2026-11-23T00:00:01Z");
         String hash = TokenHasher.sha256Hex("token");
         var qr = new QrCode(1L, hash, expires, expires.minusSeconds(1));
@@ -48,8 +50,36 @@ class QrVerificationTimingTest {
         when(verifications.saveAndFlush(any(QrVerification.class)))
                 .thenAnswer(invocation -> invocation.getArgument(0));
 
-        var verification = processor.process("terminal", "secret", new QrVerifyRequest("request", "token"));
+        var verification = processor.process("terminal", "secret", new QrVerifyRequest("request", "token", 10_000));
         assertThat(verification.getResult()).isEqualTo(VerifyResult.QR_EXPIRED);
+        assertThat(qr.getStatus()).isEqualTo(QrStatus.ISSUED);
+    }
+
+    @Test
+    void insufficientBalanceDoesNotConsumeQr() {
+        var terminals = mock(TerminalService.class);
+        var codes = mock(QrCodeRepository.class);
+        var verifications = mock(QrVerificationRepository.class);
+        var places = mock(PlaceAvailabilityChecker.class);
+        var supportFunds = mock(SupportFundService.class);
+        var clock = Clock.systemUTC();
+        var processor = new QrVerifyProcessor(terminals, codes, verifications, places, supportFunds, clock);
+        var now = Instant.now(clock);
+        var qr = new QrCode(1L, TokenHasher.sha256Hex("token"), now.plusSeconds(60), now);
+        var terminal = mock(Terminal.class);
+
+        when(terminals.authenticateLocked("terminal", "secret")).thenReturn(terminal);
+        when(terminal.getId()).thenReturn(2L);
+        when(terminal.getPlaceId()).thenReturn(3L);
+        when(codes.findByTokenHashForUpdate(TokenHasher.sha256Hex("token"))).thenReturn(Optional.of(qr));
+        when(places.isAvailable(3L)).thenReturn(true);
+        when(supportFunds.deductForPurchase(1L, 10_000)).thenReturn(null);
+        when(verifications.saveAndFlush(any(QrVerification.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+
+        var verification = processor.process("terminal", "secret", new QrVerifyRequest("request", "token", 10_000));
+
+        assertThat(verification.getResult()).isEqualTo(VerifyResult.INSUFFICIENT_BALANCE);
         assertThat(qr.getStatus()).isEqualTo(QrStatus.ISSUED);
     }
 
@@ -59,9 +89,10 @@ class QrVerificationTimingTest {
         var processor = mock(QrVerifyProcessor.class);
         var verifications = mock(QrVerificationRepository.class);
         var service = new QrVerifyService(terminals, processor, verifications);
-        var request = new QrVerifyRequest("request", "token");
+        var request = new QrVerifyRequest("request", "token", 10_000);
         when(processor.process("terminal", "secret", request)).thenReturn(new QrVerification(
-                2L, "request", TokenHasher.sha256Hex("token"), 1L, VerifyResult.APPROVED, Instant.EPOCH));
+                2L, "request", TokenHasher.sha256Hex("token"), 1L, 10_000, 20_000L,
+                VerifyResult.APPROVED, Instant.EPOCH));
         doThrow(new DataAccessResourceFailureException("test failure")).when(terminals).touchLastSeen(2L);
 
         assertThat(service.verify("terminal", "secret", request).result()).isEqualTo(VerifyResult.APPROVED);
@@ -78,7 +109,7 @@ class QrVerificationTimingTest {
         when(terminal.getId()).thenReturn(2L);
         when(verifications.findByTerminalIdAndRequestId(2L, "request")).thenReturn(Optional.of(
                 new QrVerification(2L, "request", TokenHasher.sha256Hex("token"), 1L,
-                        VerifyResult.APPROVED, Instant.EPOCH)));
+                        10_000, 20_000L, VerifyResult.APPROVED, Instant.EPOCH)));
         doThrow(new DataAccessResourceFailureException("test failure")).when(terminals).touchLastSeen(2L);
 
         assertThat(service.findByRequestId("terminal", "secret", "REQUEST").result())

@@ -43,4 +43,16 @@ public class SupportFund {
         totalGranted = Math.addExact(totalGranted, amount);
         balance = Math.addExact(balance, amount);
     }
+
+    /** 잔액이 충분할 때만 구매 금액을 차감한다. */
+    public boolean deduct(long amount) {
+        if (amount <= 0) {
+            throw new IllegalArgumentException("amount must be positive");
+        }
+        if (balance < amount) {
+            return false;
+        }
+        balance -= amount;
+        return true;
+    }
 }

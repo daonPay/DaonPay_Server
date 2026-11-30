@@ -49,6 +49,14 @@ public class QrVerification {
     @Column(name = "qr_code_id")
     private Long qrCodeId;
 
+    /** 단말기가 요청한 실제 구매 금액(원 단위). */
+    @Column(name = "purchase_amount", nullable = false)
+    private long purchaseAmount;
+
+    /** 승인 뒤 남은 재난지원금 잔액. 승인되지 않은 요청은 null이다. */
+    @Column(name = "remaining_balance")
+    private Long remainingBalance;
+
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 30)
     private VerifyResult result;
@@ -57,11 +65,14 @@ public class QrVerification {
     private Instant verifiedAt;
 
     public QrVerification(Long terminalId, String requestId, String qrTokenHash,
-                          Long qrCodeId, VerifyResult result, Instant verifiedAt) {
+                          Long qrCodeId, long purchaseAmount, Long remainingBalance,
+                          VerifyResult result, Instant verifiedAt) {
         this.terminalId = terminalId;
         this.requestId = requestId;
         this.qrTokenHash = qrTokenHash;
         this.qrCodeId = qrCodeId;
+        this.purchaseAmount = purchaseAmount;
+        this.remainingBalance = remainingBalance;
         this.result = result;
         // 최초 응답과 DB 재조회 응답의 시각 정밀도를 맞춘다.
         this.verifiedAt = verifiedAt.truncatedTo(ChronoUnit.MICROS);
@@ -69,5 +80,9 @@ public class QrVerification {
 
     public boolean isSameQr(String qrTokenHash) {
         return this.qrTokenHash.equals(qrTokenHash);
+    }
+
+    public boolean isSamePurchaseAmount(long purchaseAmount) {
+        return this.purchaseAmount == purchaseAmount;
     }
 }
