@@ -7,6 +7,13 @@ on:
 
 permissions:
   contents: read
+  id-token: write
+
+env:
+  AWS_REGION: ap-southeast-2
+  DEPLOY_BUCKET: daonpay-deploy-344286333295-ap-southeast-2
+  EC2_INSTANCE_ID: i-0541f600d3e518914
+  AWS_DEPLOY_ROLE_ARN: arn:aws:iam::344286333295:role/DaonPayGitHubDeployRole
 
 jobs:
   build:
@@ -65,9 +72,9 @@ jobs:
     name: Deploy and verify EC2
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     needs: build
-    runs-on: ${{ vars.EC2_RUNNER_LABEL || 'ubuntu-latest' }}
+    runs-on: ubuntu-latest
     environment: production
-    timeout-minutes: 10
+    timeout-minutes: 15
     concurrency:
       group: daonpay-production
       cancel-in-progress: false
@@ -82,42 +89,46 @@ jobs:
           name: daonpay-server
           path: release
 
-      - name: Deploy current main build over SSH
-        env:
-          GH_TOKEN: ${{ github.token }}
-          EC2_HOST: ${{ secrets.EC2_HOST }}
-          EC2_USER: ${{ secrets.EC2_USER }}
-          EC2_SSH_KEY: ${{ secrets.EC2_SSH_KEY }}
-          EC2_KNOWN_HOSTS: ${{ secrets.EC2_KNOWN_HOSTS }}
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v5
+        with:
+          role-to-assume: ${{ env.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Upload and deploy through Systems Manager
         shell: bash
         run: |
           set -euo pipefail
-
-          head_sha=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq '.object.sha')
-          if [[ "$head_sha" != "$GITHUB_SHA" ]]; then
-            echo 'Skipping deployment because main has advanced.'
-            exit 0
-          fi
-
-          : "${EC2_HOST:?}" "${EC2_USER:?}" "${EC2_SSH_KEY:?}" "${EC2_KNOWN_HOSTS:?}"
-          [[ "$EC2_HOST" =~ ^[a-zA-Z0-9][a-zA-Z0-9.-]*$ ]]
-          [[ "$EC2_USER" =~ ^[a-z_][a-z0-9_-]*$ ]]
-
           shopt -s nullglob
           jars=(release/*.jar)
           [[ "${#jars[@]}" == 1 ]]
 
-          umask 077
-          ssh_dir=$(mktemp -d)
-          trap 'rm -rf "$ssh_dir"' EXIT
-          printf '%s\n' "$EC2_SSH_KEY" > "$ssh_dir/key"
-          printf '%s\n' "$EC2_KNOWN_HOSTS" > "$ssh_dir/known_hosts"
+          candidate="app-${GITHUB_SHA}.jar"
+          aws s3 cp "${jars[0]}" "s3://${DEPLOY_BUCKET}/releases/${candidate}"
+          aws s3 cp deploy/deploy-ec2.sh "s3://${DEPLOY_BUCKET}/scripts/deploy-ec2.sh"
 
-          ssh_options=(-i "$ssh_dir/key" -o "UserKnownHostsFile=$ssh_dir/known_hosts"
-            -o StrictHostKeyChecking=yes -o BatchMode=yes -o IdentitiesOnly=yes
-            -o ConnectTimeout=10 -o ServerAliveInterval=15 -o ServerAliveCountMax=3)
-          target="$EC2_USER@$EC2_HOST"
-          candidate="app-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}.jar"
+          jq -n --arg bucket "${DEPLOY_BUCKET}" --arg candidate "${candidate}" '{
+            commands: [
+              "set -euo pipefail",
+              "install -d -m 0755 /opt/daonpay",
+              ("aws s3 cp s3://" + $bucket + "/scripts/deploy-ec2.sh /usr/local/sbin/daonpay-deploy"),
+              "chmod 0755 /usr/local/sbin/daonpay-deploy",
+              ("aws s3 cp s3://" + $bucket + "/releases/" + $candidate + " /opt/daonpay/" + $candidate),
+              ("/usr/local/sbin/daonpay-deploy " + $candidate)
+            ]
+          }' > ssm-commands.json
 
-          scp "${ssh_options[@]}" "${jars[0]}" "$target:/opt/daonpay/$candidate"
-          ssh "${ssh_options[@]}" "$target" bash -s -- "$candidate" < deploy/deploy-ec2.sh
+          command_id=$(aws ssm send-command \
+            --document-name AWS-RunShellScript \
+            --instance-ids "${EC2_INSTANCE_ID}" \
+            --parameters file://ssm-commands.json \
+            --query 'Command.CommandId' --output text)
+
+          if ! aws ssm wait command-executed --command-id "${command_id}" --instance-id "${EC2_INSTANCE_ID}"; then
+            aws ssm get-command-invocation --command-id "${command_id}" --instance-id "${EC2_INSTANCE_ID}" \
+              --query '[Status,StandardOutputContent,StandardErrorContent]' --output text || true
+            exit 1
+          fi
+
+          aws ssm get-command-invocation --command-id "${command_id}" --instance-id "${EC2_INSTANCE_ID}" \
+            --query '[Status,StandardOutputContent,StandardErrorContent]' --output text
