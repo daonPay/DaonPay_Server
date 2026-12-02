@@ -1,0 +1,32 @@
+package com.daon.daonpay.domain.ai.controller;
+
+import com.daon.daonpay.domain.ai.dto.request.DamageAnalysisRequest;
+import com.daon.daonpay.domain.ai.dto.request.DamageRiskAnalysisRequest;
+import com.daon.daonpay.domain.ai.service.DisasterAiService;
+import com.fasterxml.jackson.databind.JsonNode;
+import jakarta.validation.Valid;
+import lombok.RequiredArgsConstructor;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.bind.annotation.ModelAttribute;
+import org.springframework.http.MediaType;
+
+@RestController
+@RequestMapping("/api/ai/damage")
+@RequiredArgsConstructor
+public class DisasterAiController {
+
+    private final DisasterAiService disasterAiService;
+
+    @PostMapping("/analyze")
+    public JsonNode analyze(@Valid @RequestBody DamageAnalysisRequest request) {
+        return disasterAiService.analyze(request);
+    }
+
+    @PostMapping(value = "/risk/analyze", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public JsonNode analyzeRisk(@Valid @ModelAttribute DamageRiskAnalysisRequest request) {
+        return disasterAiService.analyzeRisk(request.toAnalysisRequest(), request.photos());
+    }
+}
