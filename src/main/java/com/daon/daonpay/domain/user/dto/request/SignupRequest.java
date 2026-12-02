@@ -1,11 +1,15 @@
 package com.daon.daonpay.domain.user.dto.request;
 
 import com.daon.daonpay.domain.user.entity.Role;
+import com.daon.daonpay.domain.user.entity.IncomeBracket;
 import com.daon.daonpay.domain.user.validation.MaxUtf8Bytes;
 import com.daon.daonpay.domain.user.validation.PasswordPolicy;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.NotNull;
 
 /**
  * role 은 선택값이며, 비어 있으면 GENERAL 로 처리한다.
@@ -19,5 +23,8 @@ public record SignupRequest(
         @NotBlank @Email @Size(max = 100) String email,
         @NotBlank @Size(min = 8, max = 64) @MaxUtf8Bytes(PasswordPolicy.MAX_BYTES) String password,
         @NotBlank @Size(max = 50) String name,
+        @NotNull @Min(0) @Max(130) Integer age,
+        @NotBlank @Size(max = 50) String region,
+        @NotNull IncomeBracket incomeBracket,
         Role role) {
 }
