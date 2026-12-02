@@ -62,6 +62,9 @@ public class UserService {
                 // 비밀번호를 암호화한 후 저장
                 .password(passwordEncoder.encode(request.password()))
                 .name(request.name())
+                .age(request.age())
+                .region(request.region().trim())
+                .incomeBracket(request.incomeBracket())
                 .role(role)
                 .build();
 
