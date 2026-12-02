@@ -59,13 +59,21 @@ public class User {
     @Column(nullable = false, length = 20)
     private Role role;
 
+    private Integer age;
+    private String region;
+    @Enumerated(EnumType.STRING)
+    private IncomeBracket incomeBracket;
+
     // Builder 패턴을 이용한 객체 생성자
     // 필요한 사용자 정보를 전달하여 User 객체 생성
     @Builder
-    private User(String email, String password, String name, Role role) {
+    private User(String email, String password, String name, Role role, Integer age, String region, IncomeBracket incomeBracket) {
         this.email = email;
         this.password = password;
         this.name = name;
         this.role = role;
+        this.age = age;
+        this.region = region;
+        this.incomeBracket = incomeBracket;
     }
 }
