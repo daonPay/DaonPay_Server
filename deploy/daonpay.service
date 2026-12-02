@@ -1,0 +1,16 @@
+[Unit]
+Description=DaonPay Spring Boot Server
+After=network.target
+
+[Service]
+User=daonpay
+WorkingDirectory=/opt/daonpay
+EnvironmentFile=/etc/daonpay/server.env
+Environment=SERVER_PORT=8080
+ExecStart=/usr/bin/java -jar /opt/daonpay/app.jar
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=true
+
+[Install]
+WantedBy=multi-user.target

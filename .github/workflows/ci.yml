@@ -1,0 +1,123 @@
+name: DaonPay Server CI/CD
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build and test
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: ci-root-only
+          MYSQL_DATABASE: daonpay_ci
+          MYSQL_USER: daonpay_ci
+          MYSQL_PASSWORD: ci-db-only
+        ports:
+          - 3306/tcp
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=20
+
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: gradle
+
+      - name: Build and test with Gradle
+        env:
+          SPRING_DATASOURCE_URL: jdbc:mysql://127.0.0.1:${{ job.services.mysql.ports[3306] }}/daonpay_ci?allowPublicKeyRetrieval=true&sslMode=DISABLED
+          SPRING_DATASOURCE_USERNAME: daonpay_ci
+          SPRING_DATASOURCE_PASSWORD: ci-db-only
+          SPRING_JPA_HIBERNATE_DDL_AUTO: create-drop
+          DAONPAY_QR_TEST_DB: "true"
+          JWT_SECRET: 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+        run: ./gradlew --no-daemon build
+
+      - name: Upload executable JAR
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: actions/upload-artifact@v6
+        with:
+          name: daonpay-server
+          path: |
+            build/libs/*.jar
+            !build/libs/*-plain.jar
+          if-no-files-found: error
+
+  deploy:
+    name: Deploy and verify EC2
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: build
+    runs-on: ${{ vars.EC2_RUNNER_LABEL || 'ubuntu-latest' }}
+    environment: production
+    timeout-minutes: 10
+    concurrency:
+      group: daonpay-production
+      cancel-in-progress: false
+
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - uses: actions/download-artifact@v7
+        with:
+          name: daonpay-server
+          path: release
+
+      - name: Deploy current main build over SSH
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EC2_HOST: ${{ secrets.EC2_HOST }}
+          EC2_USER: ${{ secrets.EC2_USER }}
+          EC2_SSH_KEY: ${{ secrets.EC2_SSH_KEY }}
+          EC2_KNOWN_HOSTS: ${{ secrets.EC2_KNOWN_HOSTS }}
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          head_sha=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq '.object.sha')
+          if [[ "$head_sha" != "$GITHUB_SHA" ]]; then
+            echo 'Skipping deployment because main has advanced.'
+            exit 0
+          fi
+
+          : "${EC2_HOST:?}" "${EC2_USER:?}" "${EC2_SSH_KEY:?}" "${EC2_KNOWN_HOSTS:?}"
+          [[ "$EC2_HOST" =~ ^[a-zA-Z0-9][a-zA-Z0-9.-]*$ ]]
+          [[ "$EC2_USER" =~ ^[a-z_][a-z0-9_-]*$ ]]
+
+          shopt -s nullglob
+          jars=(release/*.jar)
+          [[ "${#jars[@]}" == 1 ]]
+
+          umask 077
+          ssh_dir=$(mktemp -d)
+          trap 'rm -rf "$ssh_dir"' EXIT
+          printf '%s\n' "$EC2_SSH_KEY" > "$ssh_dir/key"
+          printf '%s\n' "$EC2_KNOWN_HOSTS" > "$ssh_dir/known_hosts"
+
+          ssh_options=(-i "$ssh_dir/key" -o "UserKnownHostsFile=$ssh_dir/known_hosts"
+            -o StrictHostKeyChecking=yes -o BatchMode=yes -o IdentitiesOnly=yes
+            -o ConnectTimeout=10 -o ServerAliveInterval=15 -o ServerAliveCountMax=3)
+          target="$EC2_USER@$EC2_HOST"
+          candidate="app-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}.jar"
+
+          scp "${ssh_options[@]}" "${jars[0]}" "$target:/opt/daonpay/$candidate"
+          ssh "${ssh_options[@]}" "$target" bash -s -- "$candidate" < deploy/deploy-ec2.sh
