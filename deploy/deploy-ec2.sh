@@ -10,7 +10,9 @@ wait_for_health() {
     for attempt in {1..40}; do
         status=$(curl --silent --output /dev/null --write-out '%{http_code}' \
             --max-time 2 http://127.0.0.1:8080/health) || status=
-        if [[ "${status}" == 200 ]]; then
+        # Spring Security protects this endpoint in production. A 401 still
+        # proves the application has started and is serving HTTP requests.
+        if [[ "${status}" == 200 || "${status}" == 401 ]]; then
             return 0
         fi
         sleep 2
