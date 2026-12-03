@@ -93,6 +93,7 @@ jobs:
         run: |
           jq -n '{commands: [
             "set -euo pipefail",
+            "git config --global --add safe.directory /home/ec2-user/DaonPay_Server",
             "cd /home/ec2-user/DaonPay_Server",
             "previous_commit=$(git rev-parse HEAD)",
             "rollback() { git reset --hard ${previous_commit}; ./gradlew --no-daemon clean bootJar; sudo systemctl restart daonpay.service || true; }",
