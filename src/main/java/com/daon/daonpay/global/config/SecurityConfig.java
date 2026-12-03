@@ -90,6 +90,7 @@ public class SecurityConfig {
 
                 // URL별 접근 권한 설정
                 .authorizeHttpRequests(auth -> auth
+                        .requestMatchers(HttpMethod.GET, "/health").permitAll()
 
                         // 회원가입 및 로그인 API는 인증 없이 접근 허용
                         .requestMatchers(

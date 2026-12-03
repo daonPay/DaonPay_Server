@@ -1,0 +1,134 @@
+name: DaonPay Server CI/CD
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+  id-token: write
+
+env:
+  AWS_REGION: ap-southeast-2
+  DEPLOY_BUCKET: daonpay-deploy-344286333295-ap-southeast-2
+  EC2_INSTANCE_ID: i-0541f600d3e518914
+  AWS_DEPLOY_ROLE_ARN: arn:aws:iam::344286333295:role/DaonPayGitHubDeployRole
+
+jobs:
+  build:
+    name: Build and test
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: ci-root-only
+          MYSQL_DATABASE: daonpay_ci
+          MYSQL_USER: daonpay_ci
+          MYSQL_PASSWORD: ci-db-only
+        ports:
+          - 3306/tcp
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=20
+
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: gradle
+
+      - name: Build and test with Gradle
+        env:
+          SPRING_DATASOURCE_URL: jdbc:mysql://127.0.0.1:${{ job.services.mysql.ports[3306] }}/daonpay_ci?allowPublicKeyRetrieval=true&sslMode=DISABLED
+          SPRING_DATASOURCE_USERNAME: daonpay_ci
+          SPRING_DATASOURCE_PASSWORD: ci-db-only
+          SPRING_JPA_HIBERNATE_DDL_AUTO: create-drop
+          DAONPAY_QR_TEST_DB: "true"
+          JWT_SECRET: 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+        run: ./gradlew --no-daemon build
+
+      - name: Upload executable JAR
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: actions/upload-artifact@v6
+        with:
+          name: daonpay-server
+          path: |
+            build/libs/*.jar
+            !build/libs/*-plain.jar
+          if-no-files-found: error
+
+  deploy:
+    name: Deploy and verify EC2
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: build
+    runs-on: ubuntu-latest
+    environment: production
+    timeout-minutes: 15
+    concurrency:
+      group: daonpay-production
+      cancel-in-progress: false
+
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - uses: actions/download-artifact@v7
+        with:
+          name: daonpay-server
+          path: release
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v5
+        with:
+          role-to-assume: ${{ env.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Upload and deploy through Systems Manager
+        shell: bash
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          jars=(release/*.jar)
+          [[ "${#jars[@]}" == 1 ]]
+
+          candidate="app-${GITHUB_SHA}.jar"
+          aws s3 cp "${jars[0]}" "s3://${DEPLOY_BUCKET}/releases/${candidate}"
+          aws s3 cp deploy/deploy-ec2.sh "s3://${DEPLOY_BUCKET}/scripts/deploy-ec2.sh"
+
+          jq -n --arg bucket "${DEPLOY_BUCKET}" --arg candidate "${candidate}" '{
+            commands: [
+              "set -euo pipefail",
+              "install -d -m 0755 /opt/daonpay",
+              ("aws s3 cp s3://" + $bucket + "/scripts/deploy-ec2.sh /usr/local/sbin/daonpay-deploy"),
+              "chmod 0755 /usr/local/sbin/daonpay-deploy",
+              ("aws s3 cp s3://" + $bucket + "/releases/" + $candidate + " /opt/daonpay/" + $candidate),
+              ("/usr/local/sbin/daonpay-deploy " + $candidate)
+            ]
+          }' > ssm-commands.json
+
+          command_id=$(aws ssm send-command \
+            --document-name AWS-RunShellScript \
+            --instance-ids "${EC2_INSTANCE_ID}" \
+            --parameters file://ssm-commands.json \
+            --query 'Command.CommandId' --output text)
+
+          if ! aws ssm wait command-executed --command-id "${command_id}" --instance-id "${EC2_INSTANCE_ID}"; then
+            aws ssm get-command-invocation --command-id "${command_id}" --instance-id "${EC2_INSTANCE_ID}" \
+              --query '[Status,StandardOutputContent,StandardErrorContent]' --output text || true
+            exit 1
+          fi
+
+          aws ssm get-command-invocation --command-id "${command_id}" --instance-id "${EC2_INSTANCE_ID}" \
+            --query '[Status,StandardOutputContent,StandardErrorContent]' --output text
