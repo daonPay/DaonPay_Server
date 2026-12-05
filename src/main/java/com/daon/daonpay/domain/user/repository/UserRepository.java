@@ -1,6 +1,7 @@
 package com.daon.daonpay.domain.user.repository;
 
 import com.daon.daonpay.domain.user.entity.User;
+import java.util.List;
 import java.util.Optional;
 
 import jakarta.persistence.LockModeType;
@@ -18,6 +19,9 @@ public interface UserRepository extends JpaRepository<User, Long> {
     // 해당 이메일을 사용하는 사용자가 이미 존재하는지 확인
     // 존재하면 true, 존재하지 않으면 false 반환
     boolean existsByEmail(String email);
+
+    /** 재난 안내 대상 조회용. ADMIN 여부와 관계없이 등록 지역이 같은 사용자를 반환한다. */
+    List<User> findAllByRegion(String region);
 
     // QR 발급 직렬화용: 사용자 행에 쓰기 락을 잡고 조회 (JWT 의 userId 기준)
     @Lock(LockModeType.PESSIMISTIC_WRITE)

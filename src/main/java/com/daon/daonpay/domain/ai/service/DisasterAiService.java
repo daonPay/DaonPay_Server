@@ -1,7 +1,9 @@
 package com.daon.daonpay.domain.ai.service;
 
 import com.daon.daonpay.domain.ai.dto.request.DamageAnalysisRequest;
+import com.daon.daonpay.domain.notification.service.DisasterNotificationService;
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.MediaType;
@@ -12,6 +14,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.multipart.MultipartFile;
 
+import java.time.Year;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
@@ -20,6 +23,7 @@ import java.util.Map;
 public class DisasterAiService {
 
     private final RestClient.Builder restClientBuilder;
+    private final DisasterNotificationService notificationService;
 
     @Value("${daonpay.ai.base-url:http://127.0.0.1:8000}")
     private String aiBaseUrl;
@@ -48,28 +52,42 @@ public class DisasterAiService {
                 }
             }
         }
-        return restClientBuilder.baseUrl(aiBaseUrl).build()
+        JsonNode result = restClientBuilder.baseUrl(aiBaseUrl).build()
                 .post()
                 .uri("/api/risk/analyze")
                 .contentType(MediaType.MULTIPART_FORM_DATA)
                 .body(body)
                 .retrieve()
                 .body(JsonNode.class);
+        if (result == null) {
+            throw new IllegalStateException("위성사진 위험 분석 결과가 비어 있습니다.");
+        }
+
+        int notificationsCreated = notificationService.createForRiskResult(result, request);
+        if (result instanceof ObjectNode objectNode) {
+            objectNode.put("notifications_created", notificationsCreated);
+        }
+        return result;
     }
 
     private static Map<String, Object> jsonBody(DamageAnalysisRequest request) {
         Map<String, Object> body = new LinkedHashMap<>();
+        // The deployed XGBoost model was trained with these nationwide damage fields.
+        // The client questionnaire intentionally stays unchanged; values unavailable in it
+        // are sent as neutral defaults rather than pretending to know casualty data.
+        body.put("year", Year.now().getValue());
         body.put("disaster_type", request.disasterType());
         body.put("region", request.region());
         body.put("district", blankToDefault(request.district(), "미상"));
-        body.put("flood_height_cm", valueOrDefault(request.floodHeightCm(), 0));
-        body.put("estimated_damage_amount", valueOrDefault(request.estimatedDamageAmount(), 0));
-        body.put("is_home_uninhabitable", request.homeUninhabitable());
-        body.put("is_urgent_evacuation", request.urgentEvacuation());
-        body.put("household_size", request.householdSize() == null ? 1 : request.householdSize());
-        body.put("income_eligible", request.incomeEligible());
-        body.put("duplicate_support", request.duplicateSupport());
-        body.put("report_text", blankToDefault(request.reportText(), ""));
+        body.put("damage_amount", valueOrDefault(request.estimatedDamageAmount(), 0));
+        body.put("recovery_cost", 0);
+        body.put("deaths", 0);
+        body.put("injuries", 0);
+        body.put("displaced_people", request.homeUninhabitable()
+                ? (request.householdSize() == null ? 1 : request.householdSize())
+                : 0);
+        body.put("damaged_buildings", request.homeUninhabitable() ? 1 : 0);
+        body.put("damaged_facilities", 0);
 
         return body;
     }
