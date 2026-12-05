@@ -46,6 +46,22 @@ class DisasterNotificationServiceTest {
         verify(notifications, never()).saveAll(any());
     }
 
+    @Test
+    void doesNotCreateDuplicateForSameUserRegionAndRiskWithinOneHour() throws Exception {
+        User user = mock(User.class);
+        when(user.getId()).thenReturn(1L);
+        when(users.findAllByRegion("Seoul")).thenReturn(List.of(user));
+        when(notifications.existsByUserIdAndRegionAndDistrictAndRiskLevelAndCreatedAtAfter(
+                org.mockito.ArgumentMatchers.eq(1L), org.mockito.ArgumentMatchers.eq("Seoul"),
+                org.mockito.ArgumentMatchers.eq("Gangnam"), org.mockito.ArgumentMatchers.any(),
+                org.mockito.ArgumentMatchers.any())).thenReturn(true);
+
+        int created = service.createForRiskResult(result("HIGH", true), request());
+
+        assertThat(created).isZero();
+        verify(notifications).saveAll(org.mockito.ArgumentMatchers.<DisasterNotification>anyList());
+    }
+
     private DamageAnalysisRequest request() {
         return new DamageAnalysisRequest("flood", "Seoul", "Gangnam", 0.0, 0.0,
                 false, false, null, false, false, "");

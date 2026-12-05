@@ -61,4 +61,8 @@ public class DisasterNotification {
         this.message = message;
         this.createdAt = Instant.now();
     }
+
+    public void markRead() {
+        this.read = true;
+    }
 }
