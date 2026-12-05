@@ -2,6 +2,8 @@ package com.daon.daonpay.domain.ai.service;
 
 import com.daon.daonpay.domain.ai.dto.request.DamageAnalysisRequest;
 import com.daon.daonpay.domain.notification.service.DisasterNotificationService;
+import com.daon.daonpay.global.exception.CustomException;
+import com.daon.daonpay.global.exception.ErrorCode;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
@@ -52,7 +54,8 @@ public class DisasterAiService {
     /** Forward optional evidence photos and the same questionnaire to FastAPI. */
     public JsonNode analyzeRisk(DamageAnalysisRequest request, MultipartFile[] photos) {
         long startedAt = System.nanoTime();
-        int photoCount = photos == null ? 0 : photos.length;
+        validateSatellitePhotos(photos);
+        int photoCount = photos.length;
         log.info("satellite risk analysis started: region={}, district={}, photos={}",
                 request.region(), request.district(), photoCount);
         MultipartPayload payload = multipartPayload(request, photos);
@@ -69,6 +72,18 @@ public class DisasterAiService {
                 request.region(), result.path("risk_level").asText(), notificationsCreated,
                 (System.nanoTime() - startedAt) / 1_000_000);
         return result;
+    }
+
+    /**
+     * 이 API의 목적은 전·후 위성사진 비교다. 한 장 이하 또는 세 장 이상을 조용히
+     * 받아들이면 비교 순서와 판단 근거가 모호해지므로 정확히 두 장만 허용한다.
+     */
+    private static void validateSatellitePhotos(MultipartFile[] photos) {
+        if (photos == null || photos.length != 2
+                || photos[0] == null || photos[1] == null
+                || photos[0].isEmpty() || photos[1].isEmpty()) {
+            throw new CustomException(ErrorCode.INVALID_INPUT_VALUE);
+        }
     }
 
     private JsonNode sendRiskPayload(MultipartPayload payload) {

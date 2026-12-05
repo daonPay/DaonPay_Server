@@ -2,6 +2,7 @@ package com.daon.daonpay.domain.user.dto.request;
 
 import com.daon.daonpay.domain.user.entity.Role;
 import com.daon.daonpay.domain.user.entity.IncomeBracket;
+import com.daon.daonpay.domain.user.entity.Gender;
 import com.daon.daonpay.domain.user.validation.MaxUtf8Bytes;
 import com.daon.daonpay.domain.user.validation.PasswordPolicy;
 import jakarta.validation.constraints.Email;
@@ -26,5 +27,8 @@ public record SignupRequest(
         @NotNull @Min(0) @Max(130) Integer age,
         @NotBlank @Size(max = 50) String region,
         @NotNull IncomeBracket incomeBracket,
+        Gender gender,
+        Boolean householdHead,
+        @Min(0) @Max(20) Integer childrenCount,
         Role role) {
 }
