@@ -3,7 +3,6 @@ package com.daon.daonpay.domain.ai.controller;
 import com.daon.daonpay.domain.ai.dto.request.DamageAnalysisRequest;
 import com.daon.daonpay.domain.ai.dto.request.DamageRiskAnalysisRequest;
 import com.daon.daonpay.domain.ai.service.DisasterAiService;
-import com.fasterxml.jackson.databind.JsonNode;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -22,16 +21,17 @@ public class DisasterAiController {
 
     private final DisasterAiService disasterAiService;
 
-    @PostMapping("/analyze")
-    public JsonNode analyze(@Valid @RequestBody DamageAnalysisRequest request) {
-        return disasterAiService.analyze(request);
+    @PostMapping(value = "/analyze", produces = MediaType.APPLICATION_JSON_VALUE)
+    public String analyze(@Valid @RequestBody DamageAnalysisRequest request) {
+        return disasterAiService.analyze(request).toString();
     }
 
-    @PostMapping(value = "/risk/analyze", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
-    public JsonNode analyzeRisk(
+    @PostMapping(value = "/risk/analyze", consumes = MediaType.MULTIPART_FORM_DATA_VALUE,
+            produces = MediaType.APPLICATION_JSON_VALUE)
+    public String analyzeRisk(
             @Valid @ModelAttribute DamageRiskAnalysisRequest request,
             @RequestParam("photos") MultipartFile[] photos
     ) {
-        return disasterAiService.analyzeRisk(request.toAnalysisRequest(), photos);
+        return disasterAiService.analyzeRisk(request.toAnalysisRequest(), photos).toString();
     }
 }
