@@ -7,13 +7,14 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.MediaType;
-import org.springframework.http.HttpHeaders;
+import org.springframework.core.io.ByteArrayResource;
 import org.springframework.util.LinkedMultiValueMap;
 import org.springframework.util.MultiValueMap;
 import org.springframework.stereotype.Service;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.multipart.MultipartFile;
 
+import java.io.IOException;
 import java.time.Year;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -48,7 +49,7 @@ public class DisasterAiService {
         if (photos != null) {
             for (MultipartFile photo : photos) {
                 if (photo != null && !photo.isEmpty()) {
-                    body.add("photos", photo.getResource());
+                    body.add("photos", toNamedResource(photo));
                 }
             }
         }
@@ -68,6 +69,27 @@ public class DisasterAiService {
             objectNode.put("notifications_created", notificationsCreated);
         }
         return result;
+    }
+
+    /**
+     * MultipartFile#getResource() can be an InputStreamResource without a filename.
+     * RestClient then omits it from the multipart body, so FastAPI never receives
+     * the required {@code photos} field. Copying bytes into a named resource keeps
+     * both the body and filename intact across the Spring-to-FastAPI hop.
+     */
+    private static ByteArrayResource toNamedResource(MultipartFile photo) {
+        try {
+            byte[] bytes = photo.getBytes();
+            String filename = photo.getOriginalFilename();
+            return new ByteArrayResource(bytes) {
+                @Override
+                public String getFilename() {
+                    return filename == null || filename.isBlank() ? "satellite-image" : filename;
+                }
+            };
+        } catch (IOException error) {
+            throw new IllegalStateException("위성사진 파일을 읽을 수 없습니다.", error);
+        }
     }
 
     private static Map<String, Object> jsonBody(DamageAnalysisRequest request) {
