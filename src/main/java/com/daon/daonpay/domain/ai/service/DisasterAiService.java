@@ -12,6 +12,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.multipart.MultipartFile;
 
+import java.time.Year;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
@@ -59,17 +60,22 @@ public class DisasterAiService {
 
     private static Map<String, Object> jsonBody(DamageAnalysisRequest request) {
         Map<String, Object> body = new LinkedHashMap<>();
+        // The deployed XGBoost model was trained with these nationwide damage fields.
+        // The client questionnaire intentionally stays unchanged; values unavailable in it
+        // are sent as neutral defaults rather than pretending to know casualty data.
+        body.put("year", Year.now().getValue());
         body.put("disaster_type", request.disasterType());
         body.put("region", request.region());
         body.put("district", blankToDefault(request.district(), "미상"));
-        body.put("flood_height_cm", valueOrDefault(request.floodHeightCm(), 0));
-        body.put("estimated_damage_amount", valueOrDefault(request.estimatedDamageAmount(), 0));
-        body.put("is_home_uninhabitable", request.homeUninhabitable());
-        body.put("is_urgent_evacuation", request.urgentEvacuation());
-        body.put("household_size", request.householdSize() == null ? 1 : request.householdSize());
-        body.put("income_eligible", request.incomeEligible());
-        body.put("duplicate_support", request.duplicateSupport());
-        body.put("report_text", blankToDefault(request.reportText(), ""));
+        body.put("damage_amount", valueOrDefault(request.estimatedDamageAmount(), 0));
+        body.put("recovery_cost", 0);
+        body.put("deaths", 0);
+        body.put("injuries", 0);
+        body.put("displaced_people", request.homeUninhabitable()
+                ? (request.householdSize() == null ? 1 : request.householdSize())
+                : 0);
+        body.put("damaged_buildings", request.homeUninhabitable() ? 1 : 0);
+        body.put("damaged_facilities", 0);
 
         return body;
     }
