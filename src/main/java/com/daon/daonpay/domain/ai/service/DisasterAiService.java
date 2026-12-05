@@ -7,16 +7,17 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.MediaType;
-import org.springframework.core.io.ByteArrayResource;
-import org.springframework.http.client.MultipartBodyBuilder;
 import org.springframework.stereotype.Service;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.multipart.MultipartFile;
 
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.time.Year;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.UUID;
 
 @Service
 @RequiredArgsConstructor
@@ -43,22 +44,12 @@ public class DisasterAiService {
 
     /** Forward optional evidence photos and the same questionnaire to FastAPI. */
     public JsonNode analyzeRisk(DamageAnalysisRequest request, MultipartFile[] photos) {
-        MultipartBodyBuilder body = new MultipartBodyBuilder();
-        jsonBody(request).forEach((key, value) -> body.part(key, String.valueOf(value)));
-        if (photos != null) {
-            for (MultipartFile photo : photos) {
-                if (photo != null && !photo.isEmpty()) {
-                    body.part("photos", toNamedResource(photo))
-                            .filename(filenameOf(photo))
-                            .contentType(mediaTypeOf(photo));
-                }
-            }
-        }
+        MultipartPayload payload = multipartPayload(request, photos);
         JsonNode result = restClientBuilder.baseUrl(aiBaseUrl).build()
                 .post()
                 .uri("/api/risk/analyze")
-                .contentType(MediaType.MULTIPART_FORM_DATA)
-                .body(body.build())
+                .contentType(MediaType.parseMediaType("multipart/form-data; boundary=" + payload.boundary()))
+                .body(payload.body())
                 .retrieve()
                 .body(JsonNode.class);
         if (result == null) {
@@ -73,18 +64,38 @@ public class DisasterAiService {
     }
 
     /**
-     * Build a concrete resource because MultipartFile#getResource() can be an
-     * InputStreamResource with no stable filename.
+     * Build the wire format ourselves. Spring's multipart converters omitted the
+     * file parts when this RestClient forwarded servlet MultipartFile instances.
      */
-    private static ByteArrayResource toNamedResource(MultipartFile photo) {
-        try {
-            byte[] bytes = photo.getBytes();
-            return new ByteArrayResource(bytes) {
-                @Override
-                public String getFilename() {
-                    return filenameOf(photo);
+    private static MultipartPayload multipartPayload(DamageAnalysisRequest request, MultipartFile[] photos) {
+        String boundary = "DaonPay-" + UUID.randomUUID();
+        ByteArrayOutputStream output = new ByteArrayOutputStream();
+        jsonBody(request).forEach((name, value) -> writeTextPart(output, boundary, name, String.valueOf(value)));
+        if (photos != null) {
+            for (MultipartFile photo : photos) {
+                if (photo != null && !photo.isEmpty()) {
+                    writeFilePart(output, boundary, photo);
                 }
-            };
+            }
+        }
+        write(output, "--" + boundary + "--\r\n");
+        return new MultipartPayload(boundary, output.toByteArray());
+    }
+
+    private static void writeTextPart(ByteArrayOutputStream output, String boundary, String name, String value) {
+        write(output, "--" + boundary + "\r\n");
+        write(output, "Content-Disposition: form-data; name=\"" + name + "\"\r\n\r\n");
+        write(output, value + "\r\n");
+    }
+
+    private static void writeFilePart(ByteArrayOutputStream output, String boundary, MultipartFile photo) {
+        try {
+            write(output, "--" + boundary + "\r\n");
+            write(output, "Content-Disposition: form-data; name=\"photos\"; filename=\""
+                    + filenameOf(photo) + "\"\r\n");
+            write(output, "Content-Type: " + mediaTypeOf(photo) + "\r\n\r\n");
+            output.write(photo.getBytes());
+            write(output, "\r\n");
         } catch (IOException error) {
             throw new IllegalStateException("위성사진 파일을 읽을 수 없습니다.", error);
         }
@@ -92,12 +103,20 @@ public class DisasterAiService {
 
     private static String filenameOf(MultipartFile photo) {
         String filename = photo.getOriginalFilename();
-        return filename == null || filename.isBlank() ? "satellite-image" : filename;
+        return filename == null || filename.isBlank() ? "satellite-image"
+                : filename.replace("\r", "").replace("\n", "").replace("\"", "");
     }
 
     private static MediaType mediaTypeOf(MultipartFile photo) {
         String contentType = photo.getContentType();
         return contentType == null ? MediaType.APPLICATION_OCTET_STREAM : MediaType.parseMediaType(contentType);
+    }
+
+    private static void write(ByteArrayOutputStream output, String value) {
+        output.writeBytes(value.getBytes(StandardCharsets.UTF_8));
+    }
+
+    private record MultipartPayload(String boundary, byte[] body) {
     }
 
     private static Map<String, Object> jsonBody(DamageAnalysisRequest request) {
