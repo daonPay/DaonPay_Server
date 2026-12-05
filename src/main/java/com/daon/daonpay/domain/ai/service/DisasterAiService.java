@@ -6,6 +6,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Service;
@@ -24,6 +25,7 @@ import java.util.Map;
 import java.util.UUID;
 
 @Service
+@Slf4j
 @RequiredArgsConstructor
 public class DisasterAiService {
 
@@ -49,6 +51,10 @@ public class DisasterAiService {
 
     /** Forward optional evidence photos and the same questionnaire to FastAPI. */
     public JsonNode analyzeRisk(DamageAnalysisRequest request, MultipartFile[] photos) {
+        long startedAt = System.nanoTime();
+        int photoCount = photos == null ? 0 : photos.length;
+        log.info("satellite risk analysis started: region={}, district={}, photos={}",
+                request.region(), request.district(), photoCount);
         MultipartPayload payload = multipartPayload(request, photos);
         JsonNode result = sendRiskPayload(payload);
         if (result == null) {
@@ -59,6 +65,9 @@ public class DisasterAiService {
         if (result instanceof ObjectNode objectNode) {
             objectNode.put("notifications_created", notificationsCreated);
         }
+        log.info("satellite risk analysis completed: region={}, riskLevel={}, notificationsCreated={}, elapsedMs={}",
+                request.region(), result.path("risk_level").asText(), notificationsCreated,
+                (System.nanoTime() - startedAt) / 1_000_000);
         return result;
     }
 

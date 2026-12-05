@@ -7,6 +7,8 @@ import com.daon.daonpay.domain.notification.entity.RiskLevel;
 import com.daon.daonpay.domain.notification.repository.DisasterNotificationRepository;
 import com.daon.daonpay.domain.user.repository.UserRepository;
 import com.fasterxml.jackson.databind.JsonNode;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -32,11 +34,14 @@ public class DisasterNotificationService {
         }
 
         String region = request.region().trim();
-        String district = blankToNull(request.district());
+        String district = blankToEmpty(request.district());
         String message = modelResult.path("message").asText("해당 지역의 안전 정보를 확인해 주세요.");
         String title = level == RiskLevel.HIGH ? "긴급 위험 안내" : "위험 변화 안내";
 
+        Instant duplicateThreshold = Instant.now().minus(Duration.ofHours(1));
         List<DisasterNotification> notifications = userRepository.findAllByRegion(region).stream()
+                .filter(user -> !notificationRepository.existsByUserIdAndRegionAndDistrictAndRiskLevelAndCreatedAtAfter(
+                        user.getId(), region, district, level, duplicateThreshold))
                 .map(user -> new DisasterNotification(user.getId(), level, region, district, title, message))
                 .toList();
         notificationRepository.saveAll(notifications);
@@ -50,6 +55,13 @@ public class DisasterNotificationService {
                 .toList();
     }
 
+    @Transactional
+    public void markRead(Long userId, Long notificationId) {
+        DisasterNotification notification = notificationRepository.findByIdAndUserId(notificationId, userId)
+                .orElseThrow(() -> new IllegalArgumentException("알림을 찾을 수 없습니다."));
+        notification.markRead();
+    }
+
     private static RiskLevel toRiskLevel(String value) {
         try {
             return RiskLevel.valueOf(value);
@@ -58,7 +70,7 @@ public class DisasterNotificationService {
         }
     }
 
-    private static String blankToNull(String value) {
-        return value == null || value.isBlank() ? null : value.trim();
+    private static String blankToEmpty(String value) {
+        return value == null || value.isBlank() ? "" : value.trim();
     }
 }
