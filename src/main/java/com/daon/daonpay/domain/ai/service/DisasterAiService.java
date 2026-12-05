@@ -3,6 +3,7 @@ package com.daon.daonpay.domain.ai.service;
 import com.daon.daonpay.domain.ai.dto.request.DamageAnalysisRequest;
 import com.daon.daonpay.domain.notification.service.DisasterNotificationService;
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
@@ -13,6 +14,9 @@ import org.springframework.web.multipart.MultipartFile;
 
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.io.InputStream;
+import java.net.HttpURLConnection;
+import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.time.Year;
 import java.util.LinkedHashMap;
@@ -25,6 +29,7 @@ public class DisasterAiService {
 
     private final RestClient.Builder restClientBuilder;
     private final DisasterNotificationService notificationService;
+    private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper();
 
     @Value("${daonpay.ai.base-url:http://127.0.0.1:8000}")
     private String aiBaseUrl;
@@ -45,13 +50,7 @@ public class DisasterAiService {
     /** Forward optional evidence photos and the same questionnaire to FastAPI. */
     public JsonNode analyzeRisk(DamageAnalysisRequest request, MultipartFile[] photos) {
         MultipartPayload payload = multipartPayload(request, photos);
-        JsonNode result = restClientBuilder.baseUrl(aiBaseUrl).build()
-                .post()
-                .uri("/api/risk/analyze")
-                .contentType(MediaType.parseMediaType("multipart/form-data; boundary=" + payload.boundary()))
-                .body(payload.body())
-                .retrieve()
-                .body(JsonNode.class);
+        JsonNode result = sendRiskPayload(payload);
         if (result == null) {
             throw new IllegalStateException("위성사진 위험 분석 결과가 비어 있습니다.");
         }
@@ -61,6 +60,29 @@ public class DisasterAiService {
             objectNode.put("notifications_created", notificationsCreated);
         }
         return result;
+    }
+
+    private JsonNode sendRiskPayload(MultipartPayload payload) {
+        try {
+            HttpURLConnection connection = (HttpURLConnection) URI.create(aiBaseUrl + "/api/risk/analyze")
+                    .toURL().openConnection();
+            connection.setRequestMethod("POST");
+            connection.setDoOutput(true);
+            connection.setRequestProperty("Content-Type", "multipart/form-data; boundary=" + payload.boundary());
+            connection.setFixedLengthStreamingMode(payload.body().length);
+            connection.getOutputStream().write(payload.body());
+
+            int status = connection.getResponseCode();
+            try (InputStream response = status < 400 ? connection.getInputStream() : connection.getErrorStream()) {
+                String detail = response == null ? "" : new String(response.readAllBytes(), StandardCharsets.UTF_8);
+                if (status >= 400) {
+                    throw new IllegalStateException("AI 모델 응답 오류 (" + status + "): " + detail);
+                }
+                return OBJECT_MAPPER.readTree(detail);
+            }
+        } catch (IOException error) {
+            throw new IllegalStateException("AI 모델로 위성사진을 전송할 수 없습니다.", error);
+        }
     }
 
     /**
