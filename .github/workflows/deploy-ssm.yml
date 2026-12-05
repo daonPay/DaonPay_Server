@@ -58,10 +58,25 @@ jobs:
     needs: test
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    env:
+      AWS_REGION: ${{ vars.AWS_REGION }}
+      AWS_ROLE_ARN: ${{ vars.AWS_ROLE_ARN }}
+      EC2_INSTANCE_ID: ${{ vars.EC2_INSTANCE_ID }}
     concurrency:
       group: daonpay-production
       cancel-in-progress: false
     steps:
+      - name: Validate deployment variables
+        shell: bash
+        run: |
+          set -euo pipefail
+          for name in AWS_REGION AWS_ROLE_ARN EC2_INSTANCE_ID; do
+            if [[ -z "${!name}" ]]; then
+              echo "Repository Variable ${name} is required for deployment." >&2
+              exit 1
+            fi
+          done
+
       - name: Print non-secret OIDC claims
         shell: bash
         run: |
@@ -84,8 +99,9 @@ jobs:
       - name: Configure AWS credentials via OIDC
         uses: aws-actions/configure-aws-credentials@v5
         with:
-          aws-region: ap-southeast-2
-          role-to-assume: arn:aws:iam::344286333295:role/DaonPayGithubDeployRole
+          aws-region: ${{ env.AWS_REGION }}
+          role-to-assume: ${{ env.AWS_ROLE_ARN }}
+          role-session-name: daonpay-github-deploy-${{ github.run_id }}
 
       - name: Deploy current main branch and roll back on failure
         id: command
@@ -103,12 +119,12 @@ jobs:
             "git reset --hard origin/main",
             "./gradlew --no-daemon clean bootJar",
             "sudo systemctl restart daonpay.service",
-            "for attempt in {1..20}; do sudo systemctl is-active --quiet daonpay.service && exit 0; sleep 2; done",
+            "for attempt in {1..20}; do if sudo systemctl is-active --quiet daonpay.service && curl --fail --silent --show-error http://127.0.0.1:8080/api/health | grep -q \"status.*UP\"; then exit 0; fi; sleep 2; done",
             "exit 1"
           ]}' > ssm-commands.json
 
           command_id=$(aws ssm send-command \
-            --instance-ids i-0541f600d3e518914 \
+            --instance-ids "$EC2_INSTANCE_ID" \
             --document-name AWS-RunShellScript \
             --comment "Deploy DaonPay_Server from GitHub Actions" \
             --parameters file://ssm-commands.json \
@@ -120,14 +136,14 @@ jobs:
         run: |
           if ! aws ssm wait command-executed \
               --command-id "${{ steps.command.outputs.command_id }}" \
-              --instance-id i-0541f600d3e518914; then
+              --instance-id "$EC2_INSTANCE_ID"; then
             aws ssm get-command-invocation \
               --command-id "${{ steps.command.outputs.command_id }}" \
-              --instance-id i-0541f600d3e518914 \
+              --instance-id "$EC2_INSTANCE_ID" \
               --query '[Status,StandardOutputContent,StandardErrorContent]' --output text || true
             exit 1
           fi
           aws ssm get-command-invocation \
             --command-id "${{ steps.command.outputs.command_id }}" \
-            --instance-id i-0541f600d3e518914 \
+            --instance-id "$EC2_INSTANCE_ID" \
             --query '[Status,StandardOutputContent,StandardErrorContent]' --output text

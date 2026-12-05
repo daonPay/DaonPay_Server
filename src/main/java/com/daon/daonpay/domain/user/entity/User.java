@@ -63,11 +63,25 @@ public class User {
     private String region;
     @Enumerated(EnumType.STRING)
     private IncomeBracket incomeBracket;
+    @Enumerated(EnumType.STRING)
+    private Gender gender;
+    private Boolean householdHead;
+    private Integer childrenCount;
 
     // Builder 패턴을 이용한 객체 생성자
     // 필요한 사용자 정보를 전달하여 User 객체 생성
     @Builder
-    private User(String email, String password, String name, Role role, Integer age, String region, IncomeBracket incomeBracket) {
+    private User(
+            String email,
+            String password,
+            String name,
+            Role role,
+            Integer age,
+            String region,
+            IncomeBracket incomeBracket,
+            Gender gender,
+            Boolean householdHead,
+            Integer childrenCount) {
         this.email = email;
         this.password = password;
         this.name = name;
@@ -75,5 +89,8 @@ public class User {
         this.age = age;
         this.region = region;
         this.incomeBracket = incomeBracket;
+        this.gender = gender;
+        this.householdHead = householdHead;
+        this.childrenCount = childrenCount;
     }
 }

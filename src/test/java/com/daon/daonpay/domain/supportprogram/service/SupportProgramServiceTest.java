@@ -1,0 +1,99 @@
+package com.daon.daonpay.domain.supportprogram.service;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+
+import com.daon.daonpay.domain.supportprogram.dto.request.SupportProgramCreateRequest;
+import com.daon.daonpay.domain.supportprogram.dto.request.SupportProgramSearchCondition;
+import com.daon.daonpay.domain.supportprogram.entity.GenderRequirement;
+import com.daon.daonpay.domain.supportprogram.entity.SupportProgram;
+import com.daon.daonpay.domain.supportprogram.repository.SupportProgramRepository;
+import com.daon.daonpay.domain.user.entity.Gender;
+import com.daon.daonpay.domain.user.entity.IncomeBracket;
+import com.daon.daonpay.domain.user.entity.User;
+import com.daon.daonpay.domain.user.repository.UserRepository;
+import java.util.List;
+import java.util.Optional;
+import org.junit.jupiter.api.Test;
+
+class SupportProgramServiceTest {
+
+    private final SupportProgramRepository programs = mock(SupportProgramRepository.class);
+    private final UserRepository users = mock(UserRepository.class);
+    private final SupportProgramService service = new SupportProgramService(programs, users);
+
+    @Test
+    void searchAppliesAllProvidedEligibilityFilters() {
+        SupportProgram eligible = program("한부모 가정 생활 지원", GenderRequirement.FEMALE, true, 1);
+        SupportProgram maleOnly = program("남성 전용", GenderRequirement.MALE, false, 0);
+        SupportProgram requiresMoreChildren = program("다자녀 지원", GenderRequirement.ANY, false, 3);
+        when(programs.findByActiveTrue()).thenReturn(List.of(eligible, maleOnly, requiresMoreChildren));
+
+        var result = service.search(new SupportProgramSearchCondition(
+                "Seoul", "생활", 65, Gender.FEMALE, true, 1, IncomeBracket.LOW));
+
+        assertThat(result).extracting(response -> response.name())
+                .containsExactly("한부모 가정 생활 지원");
+        assertThat(result.getFirst().eligibleTarget()).isEqualTo("침수 피해를 입은 저소득 가구");
+        assertThat(result.getFirst().contact()).isEqualTo("120");
+    }
+
+    @Test
+    void recommendationExcludesProgramWhenRequiredProfileValueIsMissingOrDoesNotMatch() {
+        User user = mock(User.class);
+        when(user.getAge()).thenReturn(65);
+        when(user.getRegion()).thenReturn("Seoul");
+        when(user.getIncomeBracket()).thenReturn(IncomeBracket.LOW);
+        when(user.getGender()).thenReturn(Gender.FEMALE);
+        when(user.getHouseholdHead()).thenReturn(false);
+        when(user.getChildrenCount()).thenReturn(1);
+        when(users.findById(1L)).thenReturn(Optional.of(user));
+
+        SupportProgram openToAll = program("기본 지원", GenderRequirement.ANY, false, 0);
+        SupportProgram requiresHead = program("세대주 지원", GenderRequirement.FEMALE, true, 1);
+        when(programs.findByActiveTrue()).thenReturn(List.of(openToAll, requiresHead));
+
+        var result = service.recommend(1L);
+
+        assertThat(result).extracting(response -> response.name()).containsExactly("기본 지원");
+    }
+
+    @Test
+    void createStoresDetailedInformationForListAndDetailResponses() {
+        when(programs.save(any(SupportProgram.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        var request = new SupportProgramCreateRequest(
+                " 어르신 재난 생활 지원 ", " Seoul ", 60, 130, IncomeBracket.LOWER_MIDDLE,
+                "침수 피해를 본 고령층의 생활 안정을 지원합니다.",
+                "침수 피해를 입은 저소득 고령 가구", "신분증과 피해 사실 확인서를 제출", "120",
+                GenderRequirement.ANY, false, 0);
+
+        var result = service.create(request);
+
+        assertThat(result.name()).isEqualTo("어르신 재난 생활 지원");
+        assertThat(result.region()).isEqualTo("Seoul");
+        assertThat(result.applicationConditions()).contains("피해 사실");
+    }
+
+    private SupportProgram program(
+            String name,
+            GenderRequirement genderRequirement,
+            boolean householdHeadRequired,
+            int minChildren) {
+        return SupportProgram.builder()
+                .name(name)
+                .region("Seoul")
+                .minAge(60)
+                .maxAge(130)
+                .maxIncomeBracket(IncomeBracket.LOWER_MIDDLE)
+                .description("지원사업 설명")
+                .eligibleTarget("침수 피해를 입은 저소득 가구")
+                .applicationConditions("피해 사실 확인서 제출")
+                .contact("120")
+                .genderRequirement(genderRequirement)
+                .householdHeadRequired(householdHeadRequired)
+                .minChildren(minChildren)
+                .build();
+    }
+}

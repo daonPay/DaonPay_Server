@@ -65,6 +65,9 @@ public class UserService {
                 .age(request.age())
                 .region(request.region().trim())
                 .incomeBracket(request.incomeBracket())
+                .gender(request.gender())
+                .householdHead(request.householdHead())
+                .childrenCount(request.childrenCount())
                 .role(role)
                 .build();
 

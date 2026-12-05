@@ -42,6 +42,11 @@ public class JwtProvider {
             @Value("${jwt.secret}") String secret,
             @Value("${jwt.access-expiration-ms:3600000}") long accessExpirationMs) {
 
+        if (secret == null || secret.getBytes(StandardCharsets.UTF_8).length < 32) {
+            throw new IllegalStateException(
+                    "JWT_SECRET(jwt.secret)는 UTF-8 기준 32바이트 이상으로 설정해야 합니다.");
+        }
+
         // 기존 설정값을 그대로 쓸 수 있도록 UTF-8 바이트로 HMAC 서명 키 생성
         // (Base64 로 디코딩하면 기존 설정값으로 초기화에 실패하거나 서명 키가 달라져 기존 토큰이 무효화됨)
         this.key = Keys.hmacShaKeyFor(secret.getBytes(StandardCharsets.UTF_8));
