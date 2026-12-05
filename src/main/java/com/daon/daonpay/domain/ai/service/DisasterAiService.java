@@ -8,8 +8,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.MediaType;
 import org.springframework.core.io.ByteArrayResource;
-import org.springframework.util.LinkedMultiValueMap;
-import org.springframework.util.MultiValueMap;
+import org.springframework.http.client.MultipartBodyBuilder;
 import org.springframework.stereotype.Service;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.multipart.MultipartFile;
@@ -44,12 +43,14 @@ public class DisasterAiService {
 
     /** Forward optional evidence photos and the same questionnaire to FastAPI. */
     public JsonNode analyzeRisk(DamageAnalysisRequest request, MultipartFile[] photos) {
-        MultiValueMap<String, Object> body = new LinkedMultiValueMap<>();
-        jsonBody(request).forEach((key, value) -> body.add(key, value));
+        MultipartBodyBuilder body = new MultipartBodyBuilder();
+        jsonBody(request).forEach((key, value) -> body.part(key, String.valueOf(value)));
         if (photos != null) {
             for (MultipartFile photo : photos) {
                 if (photo != null && !photo.isEmpty()) {
-                    body.add("photos", toNamedResource(photo));
+                    body.part("photos", toNamedResource(photo))
+                            .filename(filenameOf(photo))
+                            .contentType(mediaTypeOf(photo));
                 }
             }
         }
@@ -57,7 +58,7 @@ public class DisasterAiService {
                 .post()
                 .uri("/api/risk/analyze")
                 .contentType(MediaType.MULTIPART_FORM_DATA)
-                .body(body)
+                .body(body.build())
                 .retrieve()
                 .body(JsonNode.class);
         if (result == null) {
@@ -72,24 +73,31 @@ public class DisasterAiService {
     }
 
     /**
-     * MultipartFile#getResource() can be an InputStreamResource without a filename.
-     * RestClient then omits it from the multipart body, so FastAPI never receives
-     * the required {@code photos} field. Copying bytes into a named resource keeps
-     * both the body and filename intact across the Spring-to-FastAPI hop.
+     * Build a concrete resource because MultipartFile#getResource() can be an
+     * InputStreamResource with no stable filename.
      */
     private static ByteArrayResource toNamedResource(MultipartFile photo) {
         try {
             byte[] bytes = photo.getBytes();
-            String filename = photo.getOriginalFilename();
             return new ByteArrayResource(bytes) {
                 @Override
                 public String getFilename() {
-                    return filename == null || filename.isBlank() ? "satellite-image" : filename;
+                    return filenameOf(photo);
                 }
             };
         } catch (IOException error) {
             throw new IllegalStateException("위성사진 파일을 읽을 수 없습니다.", error);
         }
+    }
+
+    private static String filenameOf(MultipartFile photo) {
+        String filename = photo.getOriginalFilename();
+        return filename == null || filename.isBlank() ? "satellite-image" : filename;
+    }
+
+    private static MediaType mediaTypeOf(MultipartFile photo) {
+        String contentType = photo.getContentType();
+        return contentType == null ? MediaType.APPLICATION_OCTET_STREAM : MediaType.parseMediaType(contentType);
     }
 
     private static Map<String, Object> jsonBody(DamageAnalysisRequest request) {
