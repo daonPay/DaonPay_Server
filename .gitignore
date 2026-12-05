@@ -36,3 +36,12 @@ out/
 ### VS Code ###
 .vscode/
 .DS_Store
+
+### Secrets / local runtime configuration ###
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+credentials
+credentials.*

@@ -34,6 +34,8 @@ tags:
     description: QR 발급, 단말기 결제 검증 및 재난지원금 잔액 차감
   - name: Map
     description: 지도 기반 주변 장소 검색 및 외부 지도 장소 등록
+  - name: Health
+    description: 서버 상태 확인
   - name: Notification
     description: 알림
 
@@ -41,6 +43,23 @@ security:
   - bearerAuth: []
 
 paths:
+  /health:
+    get:
+      tags: [Health]
+      summary: 서버 상태 확인
+      security: []
+      responses:
+        '200':
+          description: 서버가 요청을 처리할 수 있음
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    example: UP
+
   /users/signup:
     post:
       tags: [User]
@@ -144,64 +163,102 @@ paths:
   /support-programs:
     get:
       tags: [SupportProgram]
-      summary: 재난지원사업 목록 조회
+      summary: 지원사업 목록 및 조건 검색
       parameters:
         - in: query
-          name: disasterId
+          name: region
           schema:
-            type: integer
-            format: int64
+            type: string
         - in: query
           name: keyword
           schema:
             type: string
-        - $ref: '#/components/parameters/Page'
-        - $ref: '#/components/parameters/Size'
+        - in: query
+          name: age
+          schema:
+            type: integer
+            minimum: 0
+            maximum: 130
+        - in: query
+          name: gender
+          schema:
+            type: string
+            enum: [FEMALE, MALE, OTHER, UNDISCLOSED]
+        - in: query
+          name: householdHead
+          schema:
+            type: boolean
+        - in: query
+          name: childrenCount
+          schema:
+            type: integer
+            minimum: 0
+        - in: query
+          name: incomeBracket
+          schema:
+            type: string
+            enum: [LOW, LOWER_MIDDLE, MIDDLE, UPPER_MIDDLE, HIGH]
       responses:
         '200':
-          description: 재난지원사업 목록 조회 성공
+          description: 조건에 맞는 활성 지원사업 목록
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/SupportProgramPage'
+                type: array
+                items:
+                  $ref: '#/components/schemas/SupportProgram'
+
+  /support-programs/recommendations/me:
+    get:
+      tags: [SupportProgram]
+      summary: 내 프로필 기반 지원사업 추천
+      responses:
+        '200':
+          description: 가입 시 입력한 조건에 맞는 지원사업 목록
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/SupportProgram'
 
   /support-programs/{programId}:
     get:
       tags: [SupportProgram]
-      summary: 재난지원사업 상세 조회
+      summary: 지원사업 상세 조회
       parameters:
         - $ref: '#/components/parameters/ProgramId'
       responses:
         '200':
-          description: 재난지원사업 상세 조회 성공
+          description: 지원 대상·신청 조건·문의처를 포함한 상세 정보
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/SupportProgramDetail'
+                $ref: '#/components/schemas/SupportProgram'
         '404':
           $ref: '#/components/responses/NotFound'
 
-  /support-programs/{programId}/eligibility:
-    get:
+  /admin/support-programs:
+    post:
       tags: [SupportProgram]
-      summary: 재난지원사업 자격 조건 조회
-      parameters:
-        - $ref: '#/components/parameters/ProgramId'
+      summary: 지원사업 등록 (ADMIN)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SupportProgramCreateRequest'
       responses:
-        '200':
-          description: 자격 조건 조회 성공
+        '201':
+          description: 검증된 지원사업 등록 성공
           content:
             application/json:
               schema:
-                type: object
-                properties:
-                  programId:
-                    type: integer
-                    format: int64
-                  eligibility:
-                    type: array
-                    items:
-                      $ref: '#/components/schemas/Eligibility'
+                $ref: '#/components/schemas/SupportProgram'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '403':
+          $ref: '#/components/responses/Forbidden'
 
   /matches:
     post:
@@ -1211,7 +1268,7 @@ components:
         actionable: {type: boolean}
     SignupRequest:
       type: object
-      required: [email, password, name, phone]
+      required: [email, password, name, age, region, incomeBracket]
       properties:
         email:
           type: string
@@ -1224,9 +1281,29 @@ components:
         name:
           type: string
           example: 홍길동
-        phone:
+        age:
+          type: integer
+          minimum: 0
+          maximum: 130
+          example: 67
+        region:
           type: string
-          example: "01012345678"
+          example: Seoul
+        incomeBracket:
+          type: string
+          enum: [LOW, LOWER_MIDDLE, MIDDLE, UPPER_MIDDLE, HIGH]
+        gender:
+          type: string
+          enum: [FEMALE, MALE, OTHER, UNDISCLOSED]
+        householdHead:
+          type: boolean
+        childrenCount:
+          type: integer
+          minimum: 0
+          maximum: 20
+        role:
+          type: string
+          enum: [GENERAL, VULNERABLE]
 
     LoginRequest:
       type: object
@@ -1246,11 +1323,14 @@ components:
       properties:
         accessToken:
           type: string
-        refreshToken:
+        userId:
+          type: integer
+          format: int64
+        name:
           type: string
-        tokenType:
+        role:
           type: string
-          example: Bearer
+          enum: [ADMIN, GENERAL, VULNERABLE]
 
     UserResponse:
       type: object
@@ -1265,9 +1345,9 @@ components:
         name:
           type: string
           example: 홍길동
-        phone:
+        role:
           type: string
-          example: "01012345678"
+          enum: [ADMIN, GENERAL, VULNERABLE]
 
     Disaster:
       type: object
@@ -1306,70 +1386,104 @@ components:
 
     SupportProgram:
       type: object
+      required: [id, name, region, minAge, maxAge, description, eligibleTarget, applicationConditions, contact]
       properties:
-        programId:
+        id:
           type: integer
           format: int64
-        programName:
+        name:
           type: string
-          example: 침수 피해 긴급 생활지원금
-        disasterId:
+          example: 어르신 재난 생활 지원
+        region:
+          type: string
+          example: Seoul
+        minAge:
           type: integer
-          format: int64
-        organization:
+          example: 60
+        maxAge:
+          type: integer
+          example: 130
+        maxIncomeBracket:
           type: string
-          example: 지자체
-        supportAmount:
-          type: number
-          format: double
-          example: 1000000
-        applicationStart:
-          type: string
-          format: date-time
-        applicationEnd:
-          type: string
-          format: date-time
+          enum: [LOW, LOWER_MIDDLE, MIDDLE, UPPER_MIDDLE, HIGH]
         description:
           type: string
-        sourceUrl:
+        eligibleTarget:
           type: string
-          format: uri
+          example: 침수 피해를 입은 저소득 고령 가구
+        applicationConditions:
+          type: string
+          example: 신분증과 피해 사실 확인서를 제출
+        contact:
+          type: string
+          example: 120
+        genderRequirement:
+          type: string
+          enum: [ANY, FEMALE, MALE]
+        householdHeadRequired:
+          type: boolean
+        minChildren:
+          type: integer
+          minimum: 0
+
+    SupportProgramCreateRequest:
+      type: object
+      required: [name, region, minAge, maxAge, maxIncomeBracket, description, eligibleTarget, applicationConditions, contact]
+      properties:
+        name:
+          type: string
+        region:
+          type: string
+        minAge:
+          type: integer
+          minimum: 0
+          maximum: 130
+        maxAge:
+          type: integer
+          minimum: 0
+          maximum: 130
+        maxIncomeBracket:
+          type: string
+          enum: [LOW, LOWER_MIDDLE, MIDDLE, UPPER_MIDDLE, HIGH]
+        description:
+          type: string
+        eligibleTarget:
+          type: string
+        applicationConditions:
+          type: string
+        contact:
+          type: string
+        genderRequirement:
+          type: string
+          enum: [ANY, FEMALE, MALE]
+          default: ANY
+        householdHeadRequired:
+          type: boolean
+          default: false
+        minChildren:
+          type: integer
+          minimum: 0
+          default: 0
 
     SupportProgramDetail:
-      allOf:
-        - $ref: '#/components/schemas/SupportProgram'
-        - type: object
-          properties:
-            eligibility:
-              type: array
-              items:
-                $ref: '#/components/schemas/Eligibility'
+      $ref: '#/components/schemas/SupportProgram'
 
     SupportProgramPage:
-      allOf:
-        - $ref: '#/components/schemas/PageMetadata'
-        - type: object
-          properties:
-            content:
-              type: array
-              items:
-                $ref: '#/components/schemas/SupportProgram'
+      type: array
+      items:
+        $ref: '#/components/schemas/SupportProgram'
 
     Eligibility:
       type: object
+      deprecated: true
+      description: 자격 조건은 SupportProgram의 각 필드로 통합되었습니다.
       properties:
-        eligibilityId:
-          type: integer
-          format: int64
         conditionType:
           type: string
-          example: REGION
         conditionValue:
           type: string
-          example: 경상북도
         description:
           type: string
-          example: 해당 지역 거주자
 
     MatchRequest:
       type: object
