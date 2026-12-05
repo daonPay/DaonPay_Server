@@ -1,7 +1,9 @@
 package com.daon.daonpay.domain.ai.service;
 
 import com.daon.daonpay.domain.ai.dto.request.DamageAnalysisRequest;
+import com.daon.daonpay.domain.notification.service.DisasterNotificationService;
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.MediaType;
@@ -21,6 +23,7 @@ import java.util.Map;
 public class DisasterAiService {
 
     private final RestClient.Builder restClientBuilder;
+    private final DisasterNotificationService notificationService;
 
     @Value("${daonpay.ai.base-url:http://127.0.0.1:8000}")
     private String aiBaseUrl;
@@ -49,13 +52,22 @@ public class DisasterAiService {
                 }
             }
         }
-        return restClientBuilder.baseUrl(aiBaseUrl).build()
+        JsonNode result = restClientBuilder.baseUrl(aiBaseUrl).build()
                 .post()
                 .uri("/api/risk/analyze")
                 .contentType(MediaType.MULTIPART_FORM_DATA)
                 .body(body)
                 .retrieve()
                 .body(JsonNode.class);
+        if (result == null) {
+            throw new IllegalStateException("위성사진 위험 분석 결과가 비어 있습니다.");
+        }
+
+        int notificationsCreated = notificationService.createForRiskResult(result, request);
+        if (result instanceof ObjectNode objectNode) {
+            objectNode.put("notifications_created", notificationsCreated);
+        }
+        return result;
     }
 
     private static Map<String, Object> jsonBody(DamageAnalysisRequest request) {
