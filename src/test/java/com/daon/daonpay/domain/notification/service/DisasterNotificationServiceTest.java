@@ -18,6 +18,7 @@ import com.daon.daonpay.domain.user.repository.UserRepository;
 import com.daon.daonpay.global.exception.CustomException;
 import com.daon.daonpay.global.exception.ErrorCode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
@@ -134,6 +135,33 @@ class DisasterNotificationServiceTest {
         assertThat(notification.getType()).isEqualTo(NotificationType.PAYMENT_DONE);
         assertThat(notification.getTitle()).isEqualTo("행복약국에서 12,000원을 썼어요");
         assertThat(notification.getLink()).isEqualTo("/my/fund");
+    }
+
+    @Test
+    void createsExpiryReminderWithFundHistoryLink() {
+        ArgumentCaptor<DisasterNotification> captor = ArgumentCaptor.forClass(DisasterNotification.class);
+
+        service.createGrantExpiring(1L, LocalDate.of(2026, 12, 31));
+
+        verify(notifications).save(captor.capture());
+        DisasterNotification notification = captor.getValue();
+        assertThat(notification.getType()).isEqualTo(NotificationType.GRANT_EXPIRING);
+        assertThat(notification.getTitle()).isEqualTo("지원금을 12월 31일까지 써 주세요");
+        assertThat(notification.getLink()).isEqualTo("/my/fund");
+    }
+
+    @Test
+    void createsNewBenefitWithBenefitsLink() {
+        ArgumentCaptor<DisasterNotification> captor = ArgumentCaptor.forClass(DisasterNotification.class);
+
+        service.createNewBenefit(1L, "침수 피해 긴급생활지원");
+
+        verify(notifications).save(captor.capture());
+        DisasterNotification notification = captor.getValue();
+        assertThat(notification.getType()).isEqualTo(NotificationType.NEW_BENEFIT);
+        assertThat(notification.getTitle()).isEqualTo("받을 수 있는 지원금이 새로 생겼어요");
+        assertThat(notification.getContent()).contains("침수 피해 긴급생활지원");
+        assertThat(notification.getLink()).isEqualTo("/benefits");
     }
 
     @Test

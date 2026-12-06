@@ -1188,12 +1188,23 @@ components:
           format: int64
           minimum: 1
           example: 3000000
+        expiresAt:
+          type: string
+          format: date
+          nullable: true
+          description: 사용 기한. 생략하면 지급일 기준 30일 뒤로 설정됩니다.
+          example: '2026-12-31'
     SupportFund:
       type: object
       properties:
         userId: {type: integer, format: int64}
         totalGranted: {type: integer, format: int64, example: 5000000}
         balance: {type: integer, format: int64, example: 3000000}
+        expiresAt:
+          type: string
+          format: date
+          nullable: true
+          description: 현재 지원금 지갑의 사용 기한
     WhitelistPage:
       type: object
       properties:

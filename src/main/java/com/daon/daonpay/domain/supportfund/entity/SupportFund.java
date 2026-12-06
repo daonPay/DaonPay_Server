@@ -7,6 +7,8 @@ import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
+import java.time.LocalDate;
+import java.util.Objects;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -32,6 +34,13 @@ public class SupportFund {
     @Column(nullable = false)
     private long balance;
 
+    /**
+     * 현재 지갑 잔액에 적용하는 사용 기한이다. 현재 지갑은 지급 건별 원장을 별도로
+     * 관리하지 않으므로, 새 지급 시 지정된 기한으로 갱신한다.
+     */
+    @Column(name = "expires_at")
+    private LocalDate expiresAt;
+
     public SupportFund(Long userId) {
         this.userId = userId;
     }
@@ -42,6 +51,12 @@ public class SupportFund {
         }
         totalGranted = Math.addExact(totalGranted, amount);
         balance = Math.addExact(balance, amount);
+    }
+
+    public void grant(long amount, LocalDate expiresAt) {
+        Objects.requireNonNull(expiresAt, "expiresAt must not be null");
+        grant(amount);
+        this.expiresAt = expiresAt;
     }
 
     /** 잔액이 충분할 때만 구매 금액을 차감한다. */
