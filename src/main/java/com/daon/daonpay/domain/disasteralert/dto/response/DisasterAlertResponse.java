@@ -1,0 +1,3 @@
+package com.daon.daonpay.domain.disasteralert.dto.response;
+import com.daon.daonpay.domain.disasteralert.entity.DisasterAlert; import java.time.Instant; import java.util.List;
+public record DisasterAlertResponse(Long alertId, Instant sentAt, String region, String type, String level, String message, List<Action> actions) { public record Action(String type,int count){} public static DisasterAlertResponse from(DisasterAlert a){String[] p=a.getActions().split(":",2);return new DisasterAlertResponse(a.getId(),a.getSentAt(),a.getRegion(),a.getType(),a.getLevel(),a.getMessage(),List.of(new Action(p[0],Integer.parseInt(p[1]))));} }

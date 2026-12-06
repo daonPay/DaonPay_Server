@@ -50,6 +50,23 @@ public class DisasterNotificationService {
                 .toList();
     }
 
+    /** 지역 지원금 지급 완료 알림. 기존 알림함에서 동일하게 조회된다. */
+    @Transactional
+    public void createGrantReceived(Long userId, long amount) {
+        notificationRepository.save(new DisasterNotification(userId, RiskLevel.MEDIUM, "지원금", null,
+                "지원금 지급 완료", "지원금 " + amount + "원이 들어왔어요."));
+    }
+
+    @Transactional
+    public int createSatelliteRiskAlert(String region, String district, RiskLevel level, String message) {
+        List<DisasterNotification> notifications = userRepository.findAllByRegionAndDistrict(region, district).stream()
+                .map(user -> new DisasterNotification(user.getId(), level, region, district,
+                        level == RiskLevel.HIGH ? "긴급 위험 안내" : "위성 위험 안내", message))
+                .toList();
+        notificationRepository.saveAll(notifications);
+        return notifications.size();
+    }
+
     private static RiskLevel toRiskLevel(String value) {
         try {
             return RiskLevel.valueOf(value);

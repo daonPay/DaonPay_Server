@@ -5,6 +5,14 @@ jwt:
 daonpay:
   qr:
     ttl-seconds: 60
+  automation:
+    satellite:
+      delay-ms: 120000
+      demo-mode: true
+  disasters:
+    # JSON feed URL (array, items, content 또는 data 배열). API 키는 URL 대신 환경 변수로 주입하세요.
+    feed-url: ${DAONPAY_DISASTERS_FEED_URL:}
+    delay-ms: 300000
 
 spring:
   jpa:

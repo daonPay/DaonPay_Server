@@ -1,0 +1,5 @@
+package com.daon.daonpay.domain.automation.dto.response;
+import com.daon.daonpay.domain.automation.entity.AutomationJob; import java.time.Instant; import java.util.*;
+public record AutomationJobResponse(String job, boolean enabled, String schedule, List<String> regions, boolean autoApply, long amountPerPerson, String minRiskLevel, Instant lastRunAt, Map<String,Object> lastResult, String lastError, long totalManaged) {
+    public static AutomationJobResponse from(AutomationJob j) { Map<String,Object> result=null; if(j.getLastResult()!=null){ String digits=j.getLastResult().replaceAll("\\D+",""); result=Map.of("added",digits.isEmpty()?0:Integer.parseInt(digits)); } String raw=j.getRegions().replaceAll("[\\[\\]\"]",""); return new AutomationJobResponse(j.getJob(),j.isEnabled(),"2분마다 (시연)", Arrays.stream(raw.split(",",-1)).map(String::trim).filter(s->!s.isBlank()).toList(),j.isAutoApply(),j.getAmountPerPerson(),j.getMinRiskLevel(),j.getLastRunAt(),result,j.getLastError(),j.getTotalManaged()); }
+}
