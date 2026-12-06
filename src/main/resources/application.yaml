@@ -10,6 +10,14 @@ daonpay:
   support-programs:
     # 공식 지원사업 초기 등록은 운영에서 명시적으로 true로 설정했을 때만 수행한다.
     seed-official: ${DAONPAY_SUPPORT_PROGRAMS_SEED_OFFICIAL:false}
+  demo:
+    satellite:
+      # 시연 서버에서만 true. 서버가 준비된 전·후 사진을 주기적으로 비교한다.
+      enabled: ${DAONPAY_DEMO_SATELLITE_ENABLED:false}
+      interval-ms: ${DAONPAY_DEMO_SATELLITE_INTERVAL_MS:120000}
+      initial-delay-ms: ${DAONPAY_DEMO_SATELLITE_INITIAL_DELAY_MS:15000}
+      region: ${DAONPAY_DEMO_SATELLITE_REGION:서울}
+      district: ${DAONPAY_DEMO_SATELLITE_DISTRICT:시연지역}
   cors:
     # 쉼표로 구분한 프론트엔드 Origin. 예: https://daonpay.example.com
     # 비어 있으면 교차 출처 요청을 허용하지 않는다.
