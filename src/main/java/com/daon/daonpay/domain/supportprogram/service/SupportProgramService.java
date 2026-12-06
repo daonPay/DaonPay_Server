@@ -51,6 +51,9 @@ public class SupportProgramService {
 
     @Transactional
     public SupportProgramResponse create(SupportProgramCreateRequest request) {
+        if (programs.existsByName(request.name().trim())) {
+            throw new CustomException(ErrorCode.DUPLICATE_RESOURCE);
+        }
         SupportProgram saved = programs.save(SupportProgram.create(request));
         return SupportProgramResponse.from(saved);
     }
