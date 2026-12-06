@@ -25,6 +25,14 @@ daonpay:
     # 쉼표로 구분한 프론트엔드 Origin. 예: https://daonpay.example.com
     # 비어 있으면 교차 출처 요청을 허용하지 않는다.
     allowed-origins: ${DAONPAY_CORS_ALLOWED_ORIGINS:}
+  automation:
+    satellite:
+      delay-ms: 120000
+      demo-mode: true
+  disasters:
+    # JSON feed URL (array, items, content 또는 data 배열). API 키는 URL 대신 환경 변수로 주입하세요.
+    feed-url: ${DAONPAY_DISASTERS_FEED_URL:}
+    delay-ms: 300000
 
 spring:
   jpa:

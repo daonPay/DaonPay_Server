@@ -130,6 +130,16 @@ public class DisasterNotificationService {
         notificationRepository.save(new DisasterNotification(userId, type, title, content, link));
     }
 
+    @Transactional
+    public int createSatelliteRiskAlert(String region, String district, RiskLevel level, String message) {
+        List<DisasterNotification> notifications = userRepository.findAllByRegionAndDistrict(region, district).stream()
+                .map(user -> new DisasterNotification(user.getId(), level, region, district,
+                        level == RiskLevel.HIGH ? "긴급 위험 안내" : "위성 위험 안내", message))
+                .toList();
+        notificationRepository.saveAll(notifications);
+        return notifications.size();
+    }
+
     private static RiskLevel toRiskLevel(String value) {
         try {
             return RiskLevel.valueOf(value);

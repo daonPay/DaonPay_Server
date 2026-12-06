@@ -26,6 +26,7 @@ public record SignupRequest(
         @NotBlank @Size(max = 50) String name,
         @NotNull @Min(0) @Max(130) Integer age,
         @NotBlank @Size(max = 50) String region,
+        @Size(max = 50) String district,
         @NotNull IncomeBracket incomeBracket,
         Gender gender,
         Boolean householdHead,
