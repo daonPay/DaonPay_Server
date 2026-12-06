@@ -2,15 +2,24 @@ package com.daon.daonpay.domain.notification.service;
 
 import com.daon.daonpay.domain.ai.dto.request.DamageAnalysisRequest;
 import com.daon.daonpay.domain.notification.dto.response.DisasterNotificationResponse;
+import com.daon.daonpay.domain.notification.dto.response.NotificationReadAllResponse;
 import com.daon.daonpay.domain.notification.entity.DisasterNotification;
+import com.daon.daonpay.domain.notification.entity.NotificationType;
 import com.daon.daonpay.domain.notification.entity.RiskLevel;
 import com.daon.daonpay.domain.notification.repository.DisasterNotificationRepository;
 import com.daon.daonpay.domain.user.repository.UserRepository;
+import com.daon.daonpay.global.exception.CustomException;
+import com.daon.daonpay.global.exception.ErrorCode;
 import com.fasterxml.jackson.databind.JsonNode;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
+import java.util.Locale;
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -48,18 +57,55 @@ public class DisasterNotificationService {
         return notifications.size();
     }
 
+    /**
+     * 로그인한 사용자 알림만 최신순으로 반환한다. 미읽음 필터를 적용해도 Page의 totalElements는
+     * 필터 결과 전체 수이므로, 프론트의 헤더 배지에 그대로 사용할 수 있다.
+     */
     @Transactional(readOnly = true)
-    public List<DisasterNotificationResponse> findMine(Long userId) {
-        return notificationRepository.findAllByUserIdOrderByCreatedAtDesc(userId).stream()
-                .map(DisasterNotificationResponse::from)
-                .toList();
+    public Page<DisasterNotificationResponse> findMine(Long userId, Boolean isRead, Pageable pageable) {
+        Pageable sortedPage = PageRequest.of(
+                pageable.getPageNumber(), pageable.getPageSize(), Sort.by(Sort.Direction.DESC, "createdAt"));
+        Page<DisasterNotification> notifications = isRead == null
+                ? notificationRepository.findByUserId(userId, sortedPage)
+                : notificationRepository.findByUserIdAndRead(userId, isRead, sortedPage);
+        return notifications.map(DisasterNotificationResponse::from);
     }
 
     @Transactional
     public void markRead(Long userId, Long notificationId) {
         DisasterNotification notification = notificationRepository.findByIdAndUserId(notificationId, userId)
-                .orElseThrow(() -> new IllegalArgumentException("알림을 찾을 수 없습니다."));
+                .orElseThrow(() -> new CustomException(ErrorCode.RESOURCE_NOT_FOUND));
         notification.markRead();
+    }
+
+    @Transactional
+    public NotificationReadAllResponse markAllRead(Long userId) {
+        return new NotificationReadAllResponse(notificationRepository.markAllReadByUserId(userId));
+    }
+
+    /** 관리자·지역 지급을 포함해 지원금이 실제 지갑에 적립된 직후 호출한다. */
+    @Transactional
+    public void createGrantReceived(Long userId, long amount) {
+        String formattedAmount = String.format(Locale.KOREA, "%,d", amount);
+        create(userId, NotificationType.GRANT_RECEIVED,
+                "지원금 " + formattedAmount + "원이 들어왔어요",
+                "지원금을 안전하게 사용해 주세요.",
+                "/benefits?tab=received");
+    }
+
+    /** QR 결제가 승인되고 지원금 잔액이 차감된 같은 트랜잭션 안에서 호출한다. */
+    @Transactional
+    public void createPaymentDone(Long userId, String placeName, long amount) {
+        String formattedAmount = String.format(Locale.KOREA, "%,d", amount);
+        String safePlaceName = placeName == null || placeName.isBlank() ? "사용처" : placeName.trim();
+        create(userId, NotificationType.PAYMENT_DONE,
+                safePlaceName + "에서 " + formattedAmount + "원을 썼어요",
+                "결제가 완료됐어요.",
+                "/my/fund");
+    }
+
+    private void create(Long userId, NotificationType type, String title, String content, String link) {
+        notificationRepository.save(new DisasterNotification(userId, type, title, content, link));
     }
 
     private static RiskLevel toRiskLevel(String value) {

@@ -1,5 +1,6 @@
 package com.daon.daonpay.domain.supportfund.service;
 
+import com.daon.daonpay.domain.notification.service.DisasterNotificationService;
 import com.daon.daonpay.domain.supportfund.dto.response.SupportFundResponse;
 import com.daon.daonpay.domain.supportfund.entity.SupportFund;
 import com.daon.daonpay.domain.supportfund.repository.SupportFundRepository;
@@ -16,6 +17,7 @@ public class SupportFundService {
 
     private final SupportFundRepository supportFundRepository;
     private final UserRepository userRepository;
+    private final DisasterNotificationService notificationService;
 
     @Transactional
     public SupportFundResponse grant(Long userId, long amount) {
@@ -33,6 +35,7 @@ public class SupportFundService {
         } catch (ArithmeticException e) {
             throw new CustomException(ErrorCode.INVALID_SUPPORT_FUND_AMOUNT);
         }
+        notificationService.createGrantReceived(userId, amount);
         return SupportFundResponse.from(fund);
     }
 
