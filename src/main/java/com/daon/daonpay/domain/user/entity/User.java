@@ -59,13 +59,53 @@ public class User {
     @Column(nullable = false, length = 20)
     private Role role;
 
+    @Column
+    private Integer age;
+
+    @Column(length = 50)
+    private String region;
+
+    @Column(length = 50)
+    private String district;
+
+    private Integer householdSize;
+    private Long monthlyIncome;
+    @Column(length = 20)
+    private String gender;
+    private Boolean householdHead;
+    private Integer childrenCount;
+
+    @Enumerated(EnumType.STRING)
+    @Column(length = 20)
+    private IncomeBracket incomeBracket;
+
     // Builder 패턴을 이용한 객체 생성자
     // 필요한 사용자 정보를 전달하여 User 객체 생성
     @Builder
-    private User(String email, String password, String name, Role role) {
+    private User(String email, String password, String name, Role role, Integer age,
+                 String region, String district, Integer householdSize, Long monthlyIncome, IncomeBracket incomeBracket) {
         this.email = email;
         this.password = password;
         this.name = name;
         this.role = role;
+        this.age = age;
+        this.region = region;
+        this.district = district;
+        this.householdSize = householdSize;
+        this.monthlyIncome = monthlyIncome;
+        this.incomeBracket = incomeBracket;
+    }
+
+    public void updateProfile(Integer age, String region, String district, Integer householdSize, Long monthlyIncome,
+                              IncomeBracket incomeBracket, String gender, Boolean householdHead, Integer childrenCount) {
+        if (age != null) this.age = age;
+        if (region != null && !region.isBlank()) this.region = region.trim();
+        if (district != null && !district.isBlank()) this.district = district.trim();
+        if (householdSize != null) this.householdSize = householdSize;
+        if (monthlyIncome != null) this.monthlyIncome = monthlyIncome;
+        if (incomeBracket != null) this.incomeBracket = incomeBracket;
+        if (gender != null && !gender.isBlank()) this.gender = gender.trim();
+        if (householdHead != null) this.householdHead = householdHead;
+        if (childrenCount != null) this.childrenCount = childrenCount;
     }
 }

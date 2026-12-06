@@ -2,9 +2,13 @@ package com.daon.daonpay.domain.user.service;
 
 import com.daon.daonpay.domain.user.dto.request.LoginRequest;
 import com.daon.daonpay.domain.user.dto.request.SignupRequest;
+import com.daon.daonpay.domain.user.dto.request.UserProfileUpdateRequest;
+import com.daon.daonpay.domain.user.dto.response.IncomeAssessmentResponse;
 import com.daon.daonpay.domain.user.dto.response.LoginResponse;
+import com.daon.daonpay.domain.user.dto.response.UserProfileResponse;
 import com.daon.daonpay.domain.user.dto.response.UserResponse;
 import com.daon.daonpay.domain.user.entity.Role;
+import com.daon.daonpay.domain.user.entity.IncomeBracket;
 import com.daon.daonpay.domain.user.entity.User;
 import com.daon.daonpay.domain.user.repository.UserRepository;
 import com.daon.daonpay.domain.user.validation.PasswordPolicy;
@@ -62,6 +66,12 @@ public class UserService {
                 // 비밀번호를 암호화한 후 저장
                 .password(passwordEncoder.encode(request.password()))
                 .name(request.name())
+                .age(request.age())
+                .region(request.region().trim())
+                .district(request.district() == null || request.district().isBlank() ? null : request.district().trim())
+                .householdSize(request.householdSize())
+                .monthlyIncome(request.monthlyIncome())
+                .incomeBracket(IncomeBracket.fromMonthlyIncome(request.monthlyIncome(), request.householdSize()))
                 .role(role)
                 .build();
 
@@ -84,6 +94,34 @@ public class UserService {
             // 이메일 중복이 아닌 다른 무결성 오류는 그대로 전파
             throw e;
         }
+    }
+
+    @Transactional(readOnly = true)
+    public UserProfileResponse getMyProfile(Long userId) {
+        return UserProfileResponse.from(findUser(userId));
+    }
+
+    @Transactional(readOnly = true)
+    public IncomeAssessmentResponse getIncomeAssessment(Long userId) {
+        return IncomeAssessmentResponse.from(findUser(userId));
+    }
+
+    @Transactional
+    public UserProfileResponse updateMyProfile(Long userId, UserProfileUpdateRequest request) {
+        User user = findUser(userId);
+        Integer householdSize = request.householdSize() != null ? request.householdSize() : user.getHouseholdSize();
+        Long monthlyIncome = request.monthlyIncome() != null ? request.monthlyIncome() : user.getMonthlyIncome();
+        IncomeBracket bracket = householdSize != null && monthlyIncome != null
+                ? IncomeBracket.fromMonthlyIncome(monthlyIncome, householdSize)
+                : request.incomeBracket();
+        user.updateProfile(request.age(), request.region(), request.district(), request.householdSize(), request.monthlyIncome(),
+                bracket, request.gender(), request.householdHead(), request.childrenCount());
+        return UserProfileResponse.from(user);
+    }
+
+    private User findUser(Long userId) {
+        return userRepository.findById(userId)
+                .orElseThrow(() -> new CustomException(ErrorCode.RESOURCE_NOT_FOUND));
     }
 
     // 로그인 처리

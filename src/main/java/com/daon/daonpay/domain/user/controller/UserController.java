@@ -2,16 +2,23 @@ package com.daon.daonpay.domain.user.controller;
 
 import com.daon.daonpay.domain.user.dto.request.LoginRequest;
 import com.daon.daonpay.domain.user.dto.request.SignupRequest;
+import com.daon.daonpay.domain.user.dto.request.UserProfileUpdateRequest;
 import com.daon.daonpay.domain.user.dto.response.LoginResponse;
+import com.daon.daonpay.domain.user.dto.response.IncomeAssessmentResponse;
+import com.daon.daonpay.domain.user.dto.response.UserProfileResponse;
 import com.daon.daonpay.domain.user.service.UserService;
+import com.daon.daonpay.global.jwt.AuthUser;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;import com.daon.daonpay.domain.user.dto.response.UserResponse;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 
 
 @RestController
@@ -50,5 +57,22 @@ public class UserController {
         // 로그인 비즈니스 로직 실행 후 생성된 토큰과 사용자 정보를 반환
         // 로그인 성공 시 HTTP 상태 코드 200(OK) 반환
         return ResponseEntity.ok(userService.login(request));
+    }
+
+    @GetMapping("/me")
+    public ResponseEntity<UserProfileResponse> getMyProfile(@AuthenticationPrincipal AuthUser authUser) {
+        return ResponseEntity.ok(userService.getMyProfile(authUser.userId()));
+    }
+
+    @PatchMapping("/me")
+    public ResponseEntity<UserProfileResponse> updateMyProfile(
+            @AuthenticationPrincipal AuthUser authUser,
+            @Valid @RequestBody UserProfileUpdateRequest request) {
+        return ResponseEntity.ok(userService.updateMyProfile(authUser.userId(), request));
+    }
+
+    @GetMapping("/me/income-assessment")
+    public ResponseEntity<IncomeAssessmentResponse> getIncomeAssessment(@AuthenticationPrincipal AuthUser authUser) {
+        return ResponseEntity.ok(userService.getIncomeAssessment(authUser.userId()));
     }
 }
