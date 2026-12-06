@@ -130,13 +130,6 @@ public class DisasterNotificationService {
         notificationRepository.save(new DisasterNotification(userId, type, title, content, link));
     }
 
-    /** 지역 지원금 지급 완료 알림. 기존 알림함에서 동일하게 조회된다. */
-    @Transactional
-    public void createGrantReceived(Long userId, long amount) {
-        notificationRepository.save(new DisasterNotification(userId, RiskLevel.MEDIUM, "지원금", null,
-                "지원금 지급 완료", "지원금 " + amount + "원이 들어왔어요."));
-    }
-
     @Transactional
     public int createSatelliteRiskAlert(String region, String district, RiskLevel level, String message) {
         List<DisasterNotification> notifications = userRepository.findAllByRegionAndDistrict(region, district).stream()
