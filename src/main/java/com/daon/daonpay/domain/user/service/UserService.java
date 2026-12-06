@@ -64,6 +64,7 @@ public class UserService {
                 .name(request.name())
                 .age(request.age())
                 .region(request.region().trim())
+                .district(request.district() == null || request.district().isBlank() ? null : request.district().trim())
                 .incomeBracket(request.incomeBracket())
                 .gender(request.gender())
                 .householdHead(request.householdHead())

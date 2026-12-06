@@ -23,6 +23,9 @@ public interface UserRepository extends JpaRepository<User, Long> {
     /** 재난 안내 대상 조회용. ADMIN 여부와 관계없이 등록 지역이 같은 사용자를 반환한다. */
     List<User> findAllByRegion(String region);
 
+    /** 지역 지원금은 시·도와 시·군·구가 모두 일치하는 회원만 대상이다. */
+    List<User> findAllByRegionAndDistrict(String region, String district);
+
     // QR 발급 직렬화용: 사용자 행에 쓰기 락을 잡고 조회 (JWT 의 userId 기준)
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select u from User u where u.id = :id")

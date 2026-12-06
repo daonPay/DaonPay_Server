@@ -61,6 +61,8 @@ public class User {
 
     private Integer age;
     private String region;
+    @Column(length = 50)
+    private String district;
     @Enumerated(EnumType.STRING)
     private IncomeBracket incomeBracket;
     @Enumerated(EnumType.STRING)
@@ -78,6 +80,7 @@ public class User {
             Role role,
             Integer age,
             String region,
+            String district,
             IncomeBracket incomeBracket,
             Gender gender,
             Boolean householdHead,
@@ -88,6 +91,7 @@ public class User {
         this.role = role;
         this.age = age;
         this.region = region;
+        this.district = district;
         this.incomeBracket = incomeBracket;
         this.gender = gender;
         this.householdHead = householdHead;
