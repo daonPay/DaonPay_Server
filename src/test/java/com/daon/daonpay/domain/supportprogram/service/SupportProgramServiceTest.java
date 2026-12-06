@@ -1,6 +1,7 @@
 package com.daon.daonpay.domain.supportprogram.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -14,6 +15,7 @@ import com.daon.daonpay.domain.user.entity.Gender;
 import com.daon.daonpay.domain.user.entity.IncomeBracket;
 import com.daon.daonpay.domain.user.entity.User;
 import com.daon.daonpay.domain.user.repository.UserRepository;
+import com.daon.daonpay.global.exception.CustomException;
 import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
@@ -74,6 +76,17 @@ class SupportProgramServiceTest {
         assertThat(result.name()).isEqualTo("어르신 재난 생활 지원");
         assertThat(result.region()).isEqualTo("Seoul");
         assertThat(result.applicationConditions()).contains("피해 사실");
+    }
+
+    @Test
+    void createRejectsAnAlreadyRegisteredProgramName() {
+        when(programs.existsByName("재난 복구 지원")).thenReturn(true);
+        var request = new SupportProgramCreateRequest(
+                "재난 복구 지원", "ALL", 0, 130, IncomeBracket.HIGH,
+                "설명", "대상", "조건", "문의처", GenderRequirement.ANY, false, 0);
+
+        assertThatThrownBy(() -> service.create(request))
+                .isInstanceOf(CustomException.class);
     }
 
     private SupportProgram program(
