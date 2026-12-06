@@ -1,6 +1,7 @@
 package com.daon.daonpay.domain.notification.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -8,13 +9,21 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.daon.daonpay.domain.ai.dto.request.DamageAnalysisRequest;
+import com.daon.daonpay.domain.notification.dto.response.DisasterNotificationResponse;
 import com.daon.daonpay.domain.notification.entity.DisasterNotification;
+import com.daon.daonpay.domain.notification.entity.NotificationType;
 import com.daon.daonpay.domain.notification.repository.DisasterNotificationRepository;
 import com.daon.daonpay.domain.user.entity.User;
 import com.daon.daonpay.domain.user.repository.UserRepository;
+import com.daon.daonpay.global.exception.CustomException;
+import com.daon.daonpay.global.exception.ErrorCode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.util.List;
+import java.util.Optional;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
 
 class DisasterNotificationServiceTest {
 
@@ -60,6 +69,82 @@ class DisasterNotificationServiceTest {
 
         assertThat(created).isZero();
         verify(notifications).saveAll(org.mockito.ArgumentMatchers.<DisasterNotification>anyList());
+    }
+
+    @Test
+    void returnsUnreadPageWithAccurateTotalElements() {
+        DisasterNotification notification = new DisasterNotification(
+                1L, NotificationType.GRANT_RECEIVED, "지원금 300,000원이 들어왔어요", "안내", "/benefits?tab=received");
+        PageRequest requested = PageRequest.of(0, 6);
+        when(notifications.findByUserIdAndRead(org.mockito.ArgumentMatchers.eq(1L),
+                org.mockito.ArgumentMatchers.eq(false), any()))
+                .thenReturn(new PageImpl<>(List.of(notification, notification, notification), requested, 3));
+
+        var result = service.findMine(1L, false, requested);
+
+        assertThat(result.getTotalElements()).isEqualTo(3);
+        assertThat(result.getContent()).first().satisfies(response -> {
+            assertThat(response.type()).isEqualTo(NotificationType.GRANT_RECEIVED);
+            assertThat(response.title()).isEqualTo("지원금 300,000원이 들어왔어요");
+            assertThat(response.isRead()).isFalse();
+        });
+    }
+
+    @Test
+    void marksAllUnreadNotificationsForTheCurrentUserOnly() {
+        when(notifications.markAllReadByUserId(1L)).thenReturn(3);
+
+        var result = service.markAllRead(1L);
+
+        assertThat(result.updated()).isEqualTo(3);
+        verify(notifications).markAllReadByUserId(1L);
+    }
+
+    @Test
+    void createsGrantReceivedNotificationWithFrontEndLink() {
+        ArgumentCaptor<DisasterNotification> captor = ArgumentCaptor.forClass(DisasterNotification.class);
+
+        service.createGrantReceived(1L, 300_000);
+
+        verify(notifications).save(captor.capture());
+        DisasterNotification notification = captor.getValue();
+        assertThat(notification.getType()).isEqualTo(NotificationType.GRANT_RECEIVED);
+        assertThat(notification.getTitle()).isEqualTo("지원금 300,000원이 들어왔어요");
+        assertThat(notification.getLink()).isEqualTo("/benefits?tab=received");
+    }
+
+    @Test
+    void doesNotAllowReadingAnotherUsersNotification() {
+        when(notifications.findByIdAndUserId(12L, 1L)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> service.markRead(1L, 12L))
+                .isInstanceOf(CustomException.class)
+                .extracting(error -> ((CustomException) error).getErrorCode())
+                .isEqualTo(ErrorCode.RESOURCE_NOT_FOUND);
+    }
+
+    @Test
+    void createsPaymentNotificationWithFundHistoryLink() {
+        ArgumentCaptor<DisasterNotification> captor = ArgumentCaptor.forClass(DisasterNotification.class);
+
+        service.createPaymentDone(1L, "행복약국", 12_000);
+
+        verify(notifications).save(captor.capture());
+        DisasterNotification notification = captor.getValue();
+        assertThat(notification.getType()).isEqualTo(NotificationType.PAYMENT_DONE);
+        assertThat(notification.getTitle()).isEqualTo("행복약국에서 12,000원을 썼어요");
+        assertThat(notification.getLink()).isEqualTo("/my/fund");
+    }
+
+    @Test
+    void responseUsesTheFieldNamesRequestedByTheFrontEnd() throws Exception {
+        DisasterNotificationResponse response = new DisasterNotificationResponse(
+                12L, NotificationType.PAYMENT_DONE, "결제가 완료됐어요", "안내", "/my/fund", false, null);
+
+        String json = objectMapper.findAndRegisterModules().writeValueAsString(response);
+
+        assertThat(json).contains("\"notificationId\":12", "\"content\":\"안내\"", "\"isRead\":false")
+                .doesNotContain("\"read\":false");
     }
 
     private DamageAnalysisRequest request() {

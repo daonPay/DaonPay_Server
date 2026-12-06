@@ -1,5 +1,6 @@
 package com.daon.daonpay.domain.qr.service;
 
+import com.daon.daonpay.domain.notification.service.DisasterNotificationService;
 import com.daon.daonpay.domain.qr.dto.request.QrVerifyRequest;
 import com.daon.daonpay.domain.qr.entity.QrCode;
 import com.daon.daonpay.domain.qr.entity.QrStatus;
@@ -35,6 +36,7 @@ public class QrVerifyProcessor {
     private final QrVerificationRepository verificationRepository;
     private final PlaceAvailabilityChecker placeAvailabilityChecker;
     private final SupportFundService supportFundService;
+    private final DisasterNotificationService notificationService;
     private final Clock clock;
 
     @Transactional
@@ -73,6 +75,7 @@ public class QrVerifyProcessor {
                 result = VerifyResult.INSUFFICIENT_BALANCE;
             } else {
                 qr.use(now, terminal.getId());
+                notificationService.createPaymentDone(qr.getUserId(), terminal.getName(), request.purchaseAmount());
             }
         }
 
