@@ -34,6 +34,6 @@ public class SupportFundController {
     @PreAuthorize("hasRole('ADMIN')")
     public SupportFundResponse grant(
             @PathVariable Long userId, @Valid @RequestBody SupportFundGrantRequest request) {
-        return supportFundService.grant(userId, request.amount());
+        return supportFundService.grant(userId, request.amount(), request.expiresAt());
     }
 }

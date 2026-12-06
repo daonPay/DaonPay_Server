@@ -13,6 +13,8 @@ import com.daon.daonpay.global.exception.ErrorCode;
 import com.fasterxml.jackson.databind.JsonNode;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
 import java.util.List;
 import java.util.Locale;
 import lombok.RequiredArgsConstructor;
@@ -26,6 +28,8 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 @RequiredArgsConstructor
 public class DisasterNotificationService {
+
+    private static final DateTimeFormatter KOREAN_DATE = DateTimeFormatter.ofPattern("M월 d일");
 
     private final UserRepository userRepository;
     private final DisasterNotificationRepository notificationRepository;
@@ -102,6 +106,24 @@ public class DisasterNotificationService {
                 safePlaceName + "에서 " + formattedAmount + "원을 썼어요",
                 "결제가 완료됐어요.",
                 "/my/fund");
+    }
+
+    /** 지원금 사용 기한이 7일 남은 사용자에게 보내는 하루 한 번의 안내다. */
+    @Transactional
+    public void createGrantExpiring(Long userId, LocalDate expiresAt) {
+        create(userId, NotificationType.GRANT_EXPIRING,
+                "지원금을 " + expiresAt.format(KOREAN_DATE) + "까지 써 주세요",
+                "남은 지원금을 기한 안에 사용해 주세요.",
+                "/my/fund");
+    }
+
+    /** 새로 등록된 지원사업 조건에 맞는 사용자에게 보내는 추천 안내다. */
+    @Transactional
+    public void createNewBenefit(Long userId, String programName) {
+        create(userId, NotificationType.NEW_BENEFIT,
+                "받을 수 있는 지원금이 새로 생겼어요",
+                "새로 등록된 '" + programName + "'을 확인해 보세요.",
+                "/benefits");
     }
 
     private void create(Long userId, NotificationType type, String title, String content, String link) {

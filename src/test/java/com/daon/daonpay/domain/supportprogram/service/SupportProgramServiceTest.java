@@ -4,8 +4,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import com.daon.daonpay.domain.notification.service.DisasterNotificationService;
 import com.daon.daonpay.domain.supportprogram.dto.request.SupportProgramCreateRequest;
 import com.daon.daonpay.domain.supportprogram.dto.request.SupportProgramSearchCondition;
 import com.daon.daonpay.domain.supportprogram.entity.GenderRequirement;
@@ -13,6 +16,7 @@ import com.daon.daonpay.domain.supportprogram.entity.SupportProgram;
 import com.daon.daonpay.domain.supportprogram.repository.SupportProgramRepository;
 import com.daon.daonpay.domain.user.entity.Gender;
 import com.daon.daonpay.domain.user.entity.IncomeBracket;
+import com.daon.daonpay.domain.user.entity.Role;
 import com.daon.daonpay.domain.user.entity.User;
 import com.daon.daonpay.domain.user.repository.UserRepository;
 import com.daon.daonpay.global.exception.CustomException;
@@ -24,7 +28,8 @@ class SupportProgramServiceTest {
 
     private final SupportProgramRepository programs = mock(SupportProgramRepository.class);
     private final UserRepository users = mock(UserRepository.class);
-    private final SupportProgramService service = new SupportProgramService(programs, users);
+    private final DisasterNotificationService notifications = mock(DisasterNotificationService.class);
+    private final SupportProgramService service = new SupportProgramService(programs, users, notifications);
 
     @Test
     void searchAppliesAllProvidedEligibilityFilters() {
@@ -79,6 +84,21 @@ class SupportProgramServiceTest {
     }
 
     @Test
+    void createNotifiesOnlyEligibleNonAdminUsers() {
+        when(programs.save(any(SupportProgram.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        User eligible = user(10L, Role.GENERAL, "Seoul", 65);
+        User wrongRegion = user(11L, Role.VULNERABLE, "Busan", 65);
+        User admin = user(12L, Role.ADMIN, "Seoul", 65);
+        when(users.findAll()).thenReturn(List.of(eligible, wrongRegion, admin));
+
+        service.create(new SupportProgramCreateRequest(
+                "새 어르신 재난 지원", "Seoul", 60, 130, IncomeBracket.LOWER_MIDDLE,
+                "설명", "대상", "조건", "문의처", GenderRequirement.ANY, false, 0));
+
+        verify(notifications).createNewBenefit(10L, "새 어르신 재난 지원");
+    }
+
+    @Test
     void createRejectsAnAlreadyRegisteredProgramName() {
         when(programs.existsByName("재난 복구 지원")).thenReturn(true);
         var request = new SupportProgramCreateRequest(
@@ -87,6 +107,20 @@ class SupportProgramServiceTest {
 
         assertThatThrownBy(() -> service.create(request))
                 .isInstanceOf(CustomException.class);
+        verifyNoInteractions(notifications);
+    }
+
+    private User user(Long id, Role role, String region, int age) {
+        User user = mock(User.class);
+        when(user.getId()).thenReturn(id);
+        when(user.getRole()).thenReturn(role);
+        when(user.getAge()).thenReturn(age);
+        when(user.getRegion()).thenReturn(region);
+        when(user.getIncomeBracket()).thenReturn(IncomeBracket.LOWER_MIDDLE);
+        when(user.getGender()).thenReturn(Gender.FEMALE);
+        when(user.getHouseholdHead()).thenReturn(false);
+        when(user.getChildrenCount()).thenReturn(0);
+        return user;
     }
 
     private SupportProgram program(

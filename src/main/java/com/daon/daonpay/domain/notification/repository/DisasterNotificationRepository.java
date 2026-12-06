@@ -1,6 +1,7 @@
 package com.daon.daonpay.domain.notification.repository;
 
 import com.daon.daonpay.domain.notification.entity.DisasterNotification;
+import com.daon.daonpay.domain.notification.entity.NotificationType;
 import com.daon.daonpay.domain.notification.entity.RiskLevel;
 import java.time.Instant;
 import java.util.Optional;
@@ -16,6 +17,8 @@ public interface DisasterNotificationRepository extends JpaRepository<DisasterNo
     Page<DisasterNotification> findByUserIdAndRead(Long userId, boolean read, Pageable pageable);
     boolean existsByUserIdAndRegionAndDistrictAndRiskLevelAndCreatedAtAfter(
             Long userId, String region, String district, RiskLevel riskLevel, Instant createdAt);
+    boolean existsByUserIdAndTypeAndCreatedAtGreaterThanEqualAndCreatedAtLessThan(
+            Long userId, NotificationType type, Instant startInclusive, Instant endExclusive);
     Optional<DisasterNotification> findByIdAndUserId(Long id, Long userId);
 
     @Modifying(clearAutomatically = true, flushAutomatically = true)
