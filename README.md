@@ -35,3 +35,15 @@ IntelliJ IDEA의 Run/Debug Configuration에서 Environment variables에 다음 �
 - EC2에는 최소한 `JWT_SECRET`, `SPRING_JPA_HIBERNATE_DDL_AUTO=update`, 배포할 프론트 도메인이 정해진 뒤 `DAONPAY_CORS_ALLOWED_ORIGINS`를 설정한다. 공식 지원사업 초기 데이터를 넣을 때만 `DAONPAY_SUPPORT_PROGRAMS_SEED_OFFICIAL=true`로 배포한다.
 - 배포 성공은 `GET /api/health`가 `{"status":"UP"}`을 반환할 때만 판정한다.
 - GitHub Personal Access Token, `.env`, 개인 키 파일은 커밋하지 않는다. 이전에 화면에 노출된 토큰은 즉시 폐기하고, private 저장소 접근은 배포 키 또는 GitHub App으로 교체한다.
+
+### 시연용 자동 위성 변화 감지
+
+실제 위성 제공사 연동 전 시연에서는 아래 환경 변수를 켜면 서버가 준비된 전·후 위성 샘플을
+2분마다 비교합니다. 변화가 큰 샘플이므로 `HIGH`가 반환되며, 해당 `region` 사용자에게는
+알림이 한 시간에 한 번만 생성됩니다.
+
+```bash
+DAONPAY_DEMO_SATELLITE_ENABLED=true
+DAONPAY_DEMO_SATELLITE_REGION=서울
+DAONPAY_DEMO_SATELLITE_DISTRICT=시연지역
+```
