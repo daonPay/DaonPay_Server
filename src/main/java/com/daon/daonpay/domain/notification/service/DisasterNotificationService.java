@@ -37,6 +37,12 @@ public class DisasterNotificationService {
     /** 모델이 위험 안내를 권고한 경우에만 분석 지역의 모든 사용자에게 DB 알림을 만든다. */
     @Transactional
     public int createForRiskResult(JsonNode modelResult, DamageAnalysisRequest request) {
+        return createForRiskResult(modelResult, request, false);
+    }
+
+    /** skipDuplicateCheck: 시연용 예시 분석은 1시간 안에 다시 돌려도 알림을 보낸다. */
+    @Transactional
+    public int createForRiskResult(JsonNode modelResult, DamageAnalysisRequest request, boolean skipDuplicateCheck) {
         if (!modelResult.path("notification_recommended").asBoolean(false)) {
             return 0;
         }
@@ -53,7 +59,7 @@ public class DisasterNotificationService {
 
         Instant duplicateThreshold = Instant.now().minus(Duration.ofHours(1));
         List<DisasterNotification> notifications = userRepository.findAllByRegion(region).stream()
-                .filter(user -> !notificationRepository.existsByUserIdAndRegionAndDistrictAndRiskLevelAndCreatedAtAfter(
+                .filter(user -> skipDuplicateCheck || !notificationRepository.existsByUserIdAndRegionAndDistrictAndRiskLevelAndCreatedAtAfter(
                         user.getId(), region, district, level, duplicateThreshold))
                 .map(user -> new DisasterNotification(user.getId(), level, region, district, title, message))
                 .toList();

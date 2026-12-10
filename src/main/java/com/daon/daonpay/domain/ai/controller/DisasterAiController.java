@@ -32,6 +32,6 @@ public class DisasterAiController {
             @Valid @ModelAttribute DamageRiskAnalysisRequest request,
             @RequestParam("photos") MultipartFile[] photos
     ) {
-        return disasterAiService.analyzeRisk(request.toAnalysisRequest(), photos).toString();
+        return disasterAiService.analyzeRisk(request.toAnalysisRequest(), photos, request.demoSample()).toString();
     }
 }

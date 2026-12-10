@@ -38,6 +38,12 @@ public class DisasterAiService {
     @Value("${daonpay.ai.base-url:http://127.0.0.1:8000}")
     private String aiBaseUrl;
 
+    /** 본선 시연용: 예시 사진으로 분석하면 위험도 HIGH로 처리해 재난 알림까지 보낸다. 운영에서는 false로 끈다. */
+    @Value("${daonpay.ai.demo-sample-enabled:true}")
+    private boolean demoSampleEnabled;
+
+    private static final String DEMO_SAMPLE_MESSAGE = "산불 피해 위험이 높아요. 가까운 대피소와 안전 정보를 확인해 주세요.";
+
     /** Clients call Spring only; the Python model stays a private local service. */
     public JsonNode analyze(DamageAnalysisRequest request) {
         Map<String, Object> body = jsonBody(request);
@@ -53,6 +59,14 @@ public class DisasterAiService {
 
     /** Forward optional evidence photos and the same questionnaire to FastAPI. */
     public JsonNode analyzeRisk(DamageAnalysisRequest request, MultipartFile[] photos) {
+        return analyzeRisk(request, photos, false);
+    }
+
+    /**
+     * demoSample이 true이고 시연 모드가 켜져 있으면, 모델 결과를 HIGH·알림 권고로 바꾸고
+     * demo_sample=true를 응답에 남긴다. 리허설 직후 본 시연에서도 알림이 가도록 1시간 중복 제한은 건너뛴다.
+     */
+    public JsonNode analyzeRisk(DamageAnalysisRequest request, MultipartFile[] photos, boolean demoSample) {
         long startedAt = System.nanoTime();
         validateSatellitePhotos(photos);
         int photoCount = photos.length;
@@ -64,7 +78,17 @@ public class DisasterAiService {
             throw new IllegalStateException("위성사진 위험 분석 결과가 비어 있습니다.");
         }
 
-        int notificationsCreated = notificationService.createForRiskResult(result, request);
+        boolean demo = demoSample && demoSampleEnabled && result instanceof ObjectNode;
+        if (demo) {
+            ObjectNode objectNode = (ObjectNode) result;
+            objectNode.put("model_risk_level", result.path("risk_level").asText(""));
+            objectNode.put("risk_level", "HIGH");
+            objectNode.put("notification_recommended", true);
+            objectNode.put("message", DEMO_SAMPLE_MESSAGE);
+            objectNode.put("demo_sample", true);
+        }
+
+        int notificationsCreated = notificationService.createForRiskResult(result, request, demo);
         if (result instanceof ObjectNode objectNode) {
             objectNode.put("notifications_created", notificationsCreated);
         }

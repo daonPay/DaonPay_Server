@@ -17,7 +17,9 @@ public record DamageRiskAnalysisRequest(
         @Min(1) @Max(30) Integer householdSize,
         boolean incomeEligible,
         boolean duplicateSupport,
-        @Size(max = 5_000) String reportText
+        @Size(max = 5_000) String reportText,
+        /** 관리자 화면의 시연용 예시 사진(의성 산불)으로 분석했는지. 시연 모드에서만 쓰인다. */
+        boolean demoSample
 ) {
     public DamageAnalysisRequest toAnalysisRequest() {
         return new DamageAnalysisRequest(disasterType, region, district, floodHeightCm,
