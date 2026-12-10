@@ -15,7 +15,6 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import lombok.RequiredArgsConstructor;
@@ -38,22 +37,12 @@ public class DisasterNotificationService {
     /** 모델이 위험 안내를 권고한 경우에만 분석 지역의 모든 사용자에게 DB 알림을 만든다. */
     @Transactional
     public int createForRiskResult(JsonNode modelResult, DamageAnalysisRequest request) {
-        return createForRiskResult(modelResult, request, false, null);
+        return createForRiskResult(modelResult, request, false);
     }
 
     /** skipDuplicateCheck: 시연용 예시 분석은 1시간 안에 다시 돌려도 알림을 보낸다. */
     @Transactional
     public int createForRiskResult(JsonNode modelResult, DamageAnalysisRequest request, boolean skipDuplicateCheck) {
-        return createForRiskResult(modelResult, request, skipDuplicateCheck, null);
-    }
-
-    /**
-     * 시연은 요청자의 프로필 지역과 분석 지역이 달라도 결과를 즉시 확인할 수 있어야 한다.
-     * 지역 기반 수신 대상은 그대로 유지하되, 시연 요청자만 한 번 더 포함한다.
-     */
-    @Transactional
-    public int createForRiskResult(JsonNode modelResult, DamageAnalysisRequest request, boolean skipDuplicateCheck,
-                                   Long requestingUserId) {
         if (!modelResult.path("notification_recommended").asBoolean(false)) {
             return 0;
         }
@@ -69,14 +58,11 @@ public class DisasterNotificationService {
         String title = level == RiskLevel.HIGH ? "긴급 위험 안내" : "위험 변화 안내";
 
         Instant duplicateThreshold = Instant.now().minus(Duration.ofHours(1));
-        List<DisasterNotification> notifications = new ArrayList<>(userRepository.findAllByRegion(region).stream()
+        List<DisasterNotification> notifications = userRepository.findAllByRegion(region).stream()
                 .filter(user -> skipDuplicateCheck || !notificationRepository.existsByUserIdAndRegionAndDistrictAndRiskLevelAndCreatedAtAfter(
                         user.getId(), region, district, level, duplicateThreshold))
                 .map(user -> new DisasterNotification(user.getId(), level, region, district, title, message))
-                .toList());
-        if (requestingUserId != null && notifications.stream().noneMatch(n -> requestingUserId.equals(n.getUserId()))) {
-            notifications.add(new DisasterNotification(requestingUserId, level, region, district, title, message));
-        }
+                .toList();
         notificationRepository.saveAll(notifications);
         return notifications.size();
     }
