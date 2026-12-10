@@ -73,6 +73,19 @@ class DisasterNotificationServiceTest {
     }
 
     @Test
+    void demoAnalysisAlsoNotifiesRequestingUserOutsideTheAnalysisRegion() throws Exception {
+        when(users.findAllByRegion("Seoul")).thenReturn(List.of());
+
+        int created = service.createForRiskResult(result("HIGH", true), request(), true, 99L);
+
+        assertThat(created).isEqualTo(1);
+        verify(notifications).saveAll(org.mockito.ArgumentMatchers.argThat(saved -> {
+            var iterator = saved.iterator();
+            return iterator.hasNext() && iterator.next().getUserId().equals(99L) && !iterator.hasNext();
+        }));
+    }
+
+    @Test
     void returnsUnreadPageWithAccurateTotalElements() {
         DisasterNotification notification = new DisasterNotification(
                 1L, NotificationType.GRANT_RECEIVED, "지원금 300,000원이 들어왔어요", "안내", "/benefits?tab=received");
