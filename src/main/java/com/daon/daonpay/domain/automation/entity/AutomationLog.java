@@ -11,7 +11,8 @@ public class AutomationLog {
     @Id @GeneratedValue(strategy = GenerationType.IDENTITY) private Long id;
     @Column(nullable = false, length = 30) private String job;
     @Column(name = "run_at", nullable = false) private Instant runAt;
-    @Column(nullable = false, length = 12) private String trigger;
+    // MariaDB 예약어인 trigger를 컬럼명으로 사용하면 테이블 생성과 INSERT가 실패해요.
+    @Column(name = "trigger_type", nullable = false, length = 12) private String trigger;
     @Column(nullable = false) private int added;
     @Column(nullable = false) private int failed;
     @Column(nullable = false, length = 1000) private String message;
