@@ -59,7 +59,7 @@ public class DisasterAiService {
 
     /** Forward optional evidence photos and the same questionnaire to FastAPI. */
     public JsonNode analyzeRisk(DamageAnalysisRequest request, MultipartFile[] photos) {
-        return analyzeRisk(request, photos, false);
+        return analyzeRisk(request, photos, false, null);
     }
 
     /**
@@ -67,6 +67,15 @@ public class DisasterAiService {
      * demo_sample=true를 응답에 남긴다. 리허설 직후 본 시연에서도 알림이 가도록 1시간 중복 제한은 건너뛴다.
      */
     public JsonNode analyzeRisk(DamageAnalysisRequest request, MultipartFile[] photos, boolean demoSample) {
+        return analyzeRisk(request, photos, demoSample, null);
+    }
+
+    /**
+     * 시연용 예시 분석은 실행한 로그인 사용자에게도 직접 알림을 남긴다. 따라서
+     * 프로필에 저장된 지역 표기가 요청 지역과 달라도 시연 결과를 바로 확인할 수 있다.
+     */
+    public JsonNode analyzeRisk(DamageAnalysisRequest request, MultipartFile[] photos, boolean demoSample,
+                                Long requestingUserId) {
         long startedAt = System.nanoTime();
         validateSatellitePhotos(photos);
         int photoCount = photos.length;
@@ -88,7 +97,8 @@ public class DisasterAiService {
             objectNode.put("demo_sample", true);
         }
 
-        int notificationsCreated = notificationService.createForRiskResult(result, request, demo);
+        int notificationsCreated = notificationService.createForRiskResult(
+                result, request, demo, demo ? requestingUserId : null);
         if (result instanceof ObjectNode objectNode) {
             objectNode.put("notifications_created", notificationsCreated);
         }
