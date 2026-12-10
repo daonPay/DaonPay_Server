@@ -3,6 +3,9 @@ package com.daon.daonpay.domain.ai.service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -57,7 +60,7 @@ class DisasterAiServiceTest {
 
     @Test
     void forwardsTwoSatellitePhotosInOrderAndAddsNotificationCount() {
-        when(notifications.createForRiskResult(any(), any())).thenReturn(1);
+        when(notifications.createForRiskResult(any(), any(), anyBoolean())).thenReturn(1);
 
         var before = new MockMultipartFile("photos", "before.ppm", "image/x-portable-pixmap",
                 "P3\n1 1\n255\n0 0 0\n".getBytes(StandardCharsets.UTF_8));
@@ -80,6 +83,21 @@ class DisasterAiServiceTest {
                 .isInstanceOf(CustomException.class)
                 .extracting(error -> ((CustomException) error).getErrorCode())
                 .isEqualTo(ErrorCode.INVALID_INPUT_VALUE);
+    }
+
+    @Test
+    void demoSampleIsTreatedAsHighRiskAndAlwaysNotifies() {
+        ReflectionTestUtils.setField(service, "demoSampleEnabled", true);
+        when(notifications.createForRiskResult(any(), any(), anyBoolean())).thenReturn(3);
+        var before = new MockMultipartFile("photos", "uiseong_before.jpg", "image/jpeg", new byte[] {1});
+        var after = new MockMultipartFile("photos", "uiseong_after.jpg", "image/jpeg", new byte[] {2});
+
+        var result = service.analyzeRisk(request(), new MockMultipartFile[] {before, after}, true);
+
+        assertThat(result.path("risk_level").asText()).isEqualTo("HIGH");
+        assertThat(result.path("demo_sample").asBoolean()).isTrue();
+        assertThat(result.path("notifications_created").asInt()).isEqualTo(3);
+        verify(notifications).createForRiskResult(any(), any(), eq(true));
     }
 
     private DamageAnalysisRequest request() {
